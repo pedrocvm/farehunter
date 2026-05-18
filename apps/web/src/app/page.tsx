@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { getDeals } from '@/lib/data'
 import { DashboardClient } from '@/components/dashboard-client'
 
@@ -15,8 +16,10 @@ export default async function DashboardPage() {
         </p>
       </div>
 
-      {/* DashboardClient gerencia filtros e renderizacao dos cards (client-side) */}
-      <DashboardClient deals={deals} />
+      {/* Suspense é obrigatório no App Router quando o filho usa useSearchParams() */}
+      <Suspense>
+        <DashboardClient deals={deals} />
+      </Suspense>
     </div>
   )
 }
