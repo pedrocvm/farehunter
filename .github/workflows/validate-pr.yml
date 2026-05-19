@@ -1,0 +1,188 @@
+name: Validate PR
+
+on:
+  pull_request:
+    types:
+      - opened
+      - edited
+      - synchronize
+      - reopened
+      - ready_for_review
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  validate-pr:
+    name: Validate Trello ticket, screenshot and acceptance criteria
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Validate PR body
+        uses: actions/github-script@v7
+        env:
+          TRELLO_API_KEY: ${{ secrets.TRELLO_API_KEY }}
+          TRELLO_TOKEN: ${{ secrets.TRELLO_TOKEN }}
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            let body = pr.body || "";
+            const errors = [];
+
+            const trelloUrlRegex = /https?:\/\/(?:www\.)?trello\.com\/c\/([A-Za-z0-9]+)(?:\/[^\s)]*)?/i;
+
+            const screenshotRegex =
+              /!\[[^\]]*\]\([^)]+\)|<img[^>]+src=["'][^"']+["']|https:\/\/github\.com\/user-attachments\/assets\/[A-Za-z0-9-]+/i;
+
+            const trelloMatch = body.match(trelloUrlRegex);
+
+            if (!trelloMatch) {
+              errors.push("Informe a URL do card do Trello no campo `Trello:`.");
+            }
+
+            if (!screenshotRegex.test(body)) {
+              errors.push("Adicione pelo menos uma screenshot ou evidência visual no PR.");
+            }
+
+            const startMarker = "<!-- trello-acceptance-criteria:start -->";
+            const endMarker = "<!-- trello-acceptance-criteria:end -->";
+
+            function extractAcceptanceCriteria(desc) {
+              const normalized = String(desc || "").replace(/\r\n/g, "\n");
+
+              const match = normalized.match(
+                /(?:^|\n)\s*(?:#{1,6}\s*)?(Critérios?\s+de\s+aceite|Acceptance\s+Criteria)\s*:?\s*\n([\s\S]*?)(?=\n\s*(?:#{1,6}\s*)?(Definição\s+de\s+pronto|Definition\s+of\s+Done|Checklist|Objetivo|Descrição)\s*:?\s*\n|$)/i
+              );
+
+              if (!match) return [];
+
+              return match[2]
+                .split("\n")
+                .map(line => line.trim())
+                .map(line => line.replace(/^[-*]\s+/, ""))
+                .map(line => line.replace(/^- \[[ xX]\]\s+/, ""))
+                .filter(line => line.length > 0)
+                .filter(line => !/^[-*_]{3,}$/.test(line));
+            }
+
+            function getCriteriaBlock(markdown) {
+              const start = markdown.indexOf(startMarker);
+              const end = markdown.indexOf(endMarker);
+
+              if (start === -1 || end === -1 || end <= start) {
+                return "";
+              }
+
+              return markdown.slice(start + startMarker.length, end);
+            }
+
+            function getCheckedStateByText(markdown) {
+              const block = getCriteriaBlock(markdown);
+              const checked = new Map();
+              const regex = /^- \[([ xX])\] (.+)$/gm;
+
+              let match;
+              while ((match = regex.exec(block)) !== null) {
+                const isChecked = match[1].toLowerCase() === "x";
+                const text = match[2].trim();
+                checked.set(text, isChecked);
+              }
+
+              return checked;
+            }
+
+            async function updatePullRequestBody(newBody) {
+              if (newBody === body) return;
+
+              await github.rest.pulls.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: pr.number,
+                body: newBody
+              });
+
+              body = newBody;
+            }
+
+            async function fetchTrelloCard(cardRef) {
+              const key = process.env.TRELLO_API_KEY;
+              const token = process.env.TRELLO_TOKEN;
+
+              if (!key || !token) {
+                core.warning("Secrets TRELLO_API_KEY e TRELLO_TOKEN não configurados. Não foi possível importar acceptance criteria do Trello.");
+                return null;
+              }
+
+              const url = new URL(`https://api.trello.com/1/cards/${cardRef}`);
+              url.searchParams.set("fields", "name,desc,url,shortUrl");
+              url.searchParams.set("key", key);
+              url.searchParams.set("token", token);
+
+              const response = await fetch(url);
+
+              if (!response.ok) {
+                throw new Error(`Falha ao buscar card do Trello. HTTP ${response.status}`);
+              }
+
+              return await response.json();
+            }
+
+            if (trelloMatch) {
+              const cardRef = trelloMatch[1];
+
+              try {
+                const card = await fetchTrelloCard(cardRef);
+
+                if (card) {
+                  const criteria = extractAcceptanceCriteria(card.desc);
+
+                  if (criteria.length === 0) {
+                    errors.push("Não encontrei a seção `Critérios de aceite` na descrição do card Trello.");
+                  } else {
+                    const previousState = getCheckedStateByText(body);
+
+                    const criteriaMarkdown = [
+                      startMarker,
+                      "### Acceptance criteria importados do Trello",
+                      "",
+                      ...criteria.map(item => {
+                        const checked = previousState.get(item) ? "x" : " ";
+                        return `- [${checked}] ${item}`;
+                      }),
+                      endMarker
+                    ].join("\n");
+
+                    if (body.includes(startMarker) && body.includes(endMarker)) {
+                      body = body.replace(
+                        new RegExp(`${startMarker}[\\s\\S]*?${endMarker}`),
+                        criteriaMarkdown
+                      );
+                    } else {
+                      body += `\n\n## Acceptance criteria do Trello\n\n${criteriaMarkdown}\n`;
+                    }
+
+                    await updatePullRequestBody(body);
+                  }
+                }
+              } catch (error) {
+                errors.push(error.message);
+              }
+            }
+
+            const criteriaBlock = getCriteriaBlock(body);
+            const uncheckedCriteria = [...criteriaBlock.matchAll(/^- \[ \] .+$/gm)];
+
+            if (criteriaBlock && uncheckedCriteria.length > 0) {
+              errors.push(
+                `Existem ${uncheckedCriteria.length} acceptance criteria do Trello ainda não marcados. Marque todos antes do merge.`
+              );
+            }
+
+            if (errors.length > 0) {
+              core.setFailed([
+                "PR inválido:",
+                "",
+                ...errors.map(error => `- ${error}`)
+              ].join("\n"));
+            }
