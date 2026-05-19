@@ -6,6 +6,7 @@ import { DealCard } from '@/components/deal-card'
 import { DealModal } from '@/components/deal-modal'
 import { statusLabel } from '@/components/deal-status-badge'
 import { cn } from '@/lib/utils'
+import { useUrlState } from '@/hooks/use-url-state'
 
 // Todos os status possiveis — usados para popular o select de filtro
 const ALL_STATUSES: DealStatus[] = [
@@ -62,7 +63,8 @@ const selectCls =
 const inputCls = selectCls
 
 export function DashboardClient({ deals }: { deals: Deal[] }) {
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  // Filtros sincronizados com a URL — reload preserva o estado, botão voltar restaura filtros.
+  const [filters, setFilters] = useUrlState<Filters>(EMPTY_FILTERS)
   // null = modal fechado; Deal = modal aberto com os dados da oferta selecionada
   const [selectedDeal, setSelectedDeal] = useState<Deal | null>(null)
 
@@ -100,7 +102,7 @@ export function DashboardClient({ deals }: { deals: Deal[] }) {
   }, [deals, filters])
 
   function set(field: keyof Filters, value: string) {
-    setFilters((prev) => ({ ...prev, [field]: value }))
+    setFilters({ [field]: value } as Partial<Filters>)
   }
 
   const isFiltered = Object.values(filters).some(Boolean)
