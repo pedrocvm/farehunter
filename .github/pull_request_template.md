@@ -1,38 +1,38 @@
 # Pull Request
 
-## Ticket Trello obrigatório
+## Required Trello Ticket
 
-Cole aqui a URL do card Trello relacionado a este PR:
+Paste the URL of the Trello card related to this PR:
 
-Trello: <!-- obrigatório: https://trello.com/c/... -->
+Trello: <!-- required: https://trello.com/c/... -->
 
 ---
 
-## O que foi feito
+## What was done
 
-Descreva objetivamente o que este PR entrega.
+Objectively describe what this PR delivers.
 
 -
 
 ---
 
-## Screenshots obrigatórias
+## Required screenshots
 
-Adicione pelo menos uma screenshot do que foi feito.
+Add at least one screenshot of what was done.
 
-Para mudanças de UI:
-- print da tela alterada
+For UI changes:
+- screenshot of the changed screen
 
-Para mudanças de backend/infra:
-- print do terminal, logs, teste passando, Postman, dashboard ou evidência equivalente
+For backend/infra changes:
+- screenshot of the terminal, logs, passing test, Postman, dashboard, or equivalent evidence
 
-<!-- obrigatório: cole uma imagem aqui usando upload do GitHub ou Markdown image -->
+<!-- required: paste an image here using GitHub upload or Markdown image -->
 
 ---
 
-## Como testar
+## How to test
 
-Explique os passos para validar este PR localmente.
+Explain the steps to validate this PR locally.
 
 1.
 2.
@@ -40,19 +40,19 @@ Explique os passos para validar este PR localmente.
 
 ---
 
-## Acceptance criteria do Trello
+## Trello acceptance criteria
 
 <!-- trello-acceptance-criteria:start -->
-> Os critérios de aceite serão preenchidos automaticamente a partir do card do Trello.
+> Acceptance criteria will be automatically filled from the Trello card.
 <!-- trello-acceptance-criteria:end -->
 
 ---
 
-## Checklist do autor
+## Author checklist
 
-- [ ] Li o ticket do Trello
-- [ ] Conferi os acceptance criteria
-- [ ] Adicionei screenshot/evidência visual
-- [ ] Testei localmente
-- [ ] Não deixei erro conhecido
-- [ ] Atualizei documentação, se necessário
+- [ ] I read the Trello ticket
+- [ ] I checked the acceptance criteria
+- [ ] I added a screenshot/visual evidence
+- [ ] I tested locally
+- [ ] I left no known errors
+- [ ] I updated documentation, if necessary
