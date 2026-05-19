@@ -29,15 +29,11 @@ jobs:
             const pr = context.payload.pull_request;
             let body = pr.body || "";
             const errors = [];
-            const warnings = [];
 
             const trelloUrlRegex = /https?:\/\/(?:www\.)?trello\.com\/c\/([A-Za-z0-9]+)(?:\/[^\s)]*)?/i;
 
             const screenshotRegex =
               /!\[[^\]]*\]\([^)]+\)|<img[^>]+src=["'][^"']+["']|https:\/\/github\.com\/user-attachments\/assets\/[A-Za-z0-9-]+/i;
-
-            const startMarker = "<!-- trello-acceptance-criteria:start -->";
-            const endMarker = "<!-- trello-acceptance-criteria:end -->";
 
             const trelloMatch = body.match(trelloUrlRegex);
 
@@ -49,29 +45,15 @@ jobs:
               errors.push("Add at least one screenshot or visual evidence to the PR.");
             }
 
-            function getCriteriaBlock(markdown) {
-              const start = markdown.indexOf(startMarker);
-              const end = markdown.indexOf(endMarker);
+            const startMarker = "<!-- trello-acceptance-criteria:start -->";
+            const endMarker = "<!-- trello-acceptance-criteria:end -->";
 
-              if (start === -1 || end === -1 || end <= start) {
-                return "";
-              }
-
-              return markdown.slice(start + startMarker.length, end);
-            }
-
-            function hasManualCriteria(markdown) {
-              const block = getCriteriaBlock(markdown);
-              return /^- \[[ xX]\] .+/gm.test(block);
-            }
-
-            function extractAcceptanceCriteriaFromDescription(desc) {
+            function extractAcceptanceCriteria(desc) {
               const normalized = String(desc || "").replace(/\r\n/g, "\n");
 
-              const sectionRegex =
-                /(?:^|\n)\s*(?:#{1,6}\s*)?(Acceptance\s+Criteria|Acceptance\s+criteria|Trello\s+acceptance\s+criteria|Critérios?\s+de\s+aceite|Critérios?\s+de\s+aceitação|Acceptance\s+Criteria\s+do\s+Trello)\s*:?\s*\n([\s\S]*?)(?=\n\s*(?:#{1,6}\s*)?(Definition\s+of\s+Done|Definição\s+de\s+pronto|Checklist|Author\s+checklist|Checklist\s+do\s+autor|Objective|Objetivo|Description|Descrição|Context|Contexto|Labels|Etiquetas|List|Lista)\s*:?\s*\n|$)/i;
-
-              const match = normalized.match(sectionRegex);
+              const match = normalized.match(
+                /(?:^|\n)\s*(?:#{1,6}\s*)?(Acceptance\s+Criteria|Critérios?\s+de\s+aceite)\s*:?\s*\n([\s\S]*?)(?=\n\s*(?:#{1,6}\s*)?(Definition\s+of\s+Done|Definição\s+de\s+pronto|Checklist|Objective|Objetivo|Description|Descrição)\s*:?\s*\n|$)/i
+              );
 
               if (!match) return [];
 
@@ -81,8 +63,18 @@ jobs:
                 .map(line => line.replace(/^[-*]\s+/, ""))
                 .map(line => line.replace(/^- \[[ xX]\]\s+/, ""))
                 .filter(line => line.length > 0)
-                .filter(line => !/^[-*_]{3,}$/.test(line))
-                .filter(line => !line.startsWith(">"));
+                .filter(line => !/^[-*_]{3,}$/.test(line));
+            }
+
+            function getCriteriaBlock(markdown) {
+              const start = markdown.indexOf(startMarker);
+              const end = markdown.indexOf(endMarker);
+
+              if (start === -1 || end === -1 || end <= start) {
+                return "";
+              }
+
+              return markdown.slice(start + startMarker.length, end);
             }
 
             function getCheckedStateByText(markdown) {
@@ -118,7 +110,7 @@ jobs:
               const token = process.env.TRELLO_TOKEN;
 
               if (!key || !token) {
-                warnings.push("TRELLO_API_KEY and TRELLO_TOKEN secrets are not configured. Skipping Trello import.");
+                core.warning("TRELLO_API_KEY and TRELLO_TOKEN secrets are not configured. Could not import acceptance criteria from Trello.");
                 return null;
               }
 
@@ -136,129 +128,55 @@ jobs:
               return await response.json();
             }
 
-            async function fetchTrelloChecklists(cardRef) {
-              const key = process.env.TRELLO_API_KEY;
-              const token = process.env.TRELLO_TOKEN;
-
-              if (!key || !token) return [];
-
-              const url = new URL(`https://api.trello.com/1/cards/${cardRef}/checklists`);
-              url.searchParams.set("fields", "name");
-              url.searchParams.set("checkItems", "all");
-              url.searchParams.set("checkItem_fields", "name,state");
-              url.searchParams.set("key", key);
-              url.searchParams.set("token", token);
-
-              const response = await fetch(url);
-
-              if (!response.ok) {
-                throw new Error(`Failed to fetch Trello checklists. HTTP ${response.status}`);
-              }
-
-              return await response.json();
-            }
-
-            function extractAcceptanceCriteriaFromChecklists(checklists) {
-              const acceptedNames = [
-                "acceptance criteria",
-                "trello acceptance criteria",
-                "critérios de aceite",
-                "critérios de aceitação"
-              ];
-
-              return checklists
-                .filter(checklist => {
-                  const name = String(checklist.name || "").toLowerCase();
-                  return acceptedNames.some(acceptedName => name.includes(acceptedName));
-                })
-                .flatMap(checklist => checklist.checkItems || [])
-                .map(item => String(item.name || "").trim())
-                .filter(Boolean);
-            }
-
-            function buildCriteriaMarkdown(criteria, previousState) {
-              return [
-                startMarker,
-                "### Acceptance criteria imported from Trello",
-                "",
-                ...criteria.map(item => {
-                  const checked = previousState.get(item) ? "x" : " ";
-                  return `- [${checked}] ${item}`;
-                }),
-                endMarker
-              ].join("\n");
-            }
-
             if (trelloMatch) {
               const cardRef = trelloMatch[1];
 
               try {
-                const alreadyHasManualCriteria = hasManualCriteria(body);
-
                 const card = await fetchTrelloCard(cardRef);
-                const checklists = await fetchTrelloChecklists(cardRef);
 
-                const criteriaFromDescription = card
-                  ? extractAcceptanceCriteriaFromDescription(card.desc)
-                  : [];
+                if (card) {
+                  const criteria = extractAcceptanceCriteria(card.desc);
 
-                const criteriaFromChecklists = extractAcceptanceCriteriaFromChecklists(checklists);
-
-                const criteria = [
-                  ...criteriaFromDescription,
-                  ...criteriaFromChecklists
-                ];
-
-                const uniqueCriteria = [...new Set(criteria)];
-
-                if (uniqueCriteria.length > 0) {
-                  const previousState = getCheckedStateByText(body);
-                  const criteriaMarkdown = buildCriteriaMarkdown(uniqueCriteria, previousState);
-
-                  if (body.includes(startMarker) && body.includes(endMarker)) {
-                    body = body.replace(
-                      new RegExp(`${startMarker}[\\s\\S]*?${endMarker}`),
-                      criteriaMarkdown
-                    );
+                  if (criteria.length === 0) {
+                    errors.push("Could not find the `Acceptance Criteria` section in the Trello card description.");
                   } else {
-                    body += `\n\n## Trello acceptance criteria\n\n${criteriaMarkdown}\n`;
-                  }
+                    const previousState = getCheckedStateByText(body);
 
-                  await updatePullRequestBody(body);
-                } else if (!alreadyHasManualCriteria) {
-                  errors.push(
-                    "No acceptance criteria found. Add checklist items between the Trello acceptance criteria markers in the PR description, or add an `Acceptance Criteria` section/checklist to the Trello card."
-                  );
-                } else {
-                  warnings.push(
-                    "No acceptance criteria found in Trello. Using the checklist already present in the PR description."
-                  );
+                    const criteriaMarkdown = [
+                      startMarker,
+                      "### Acceptance criteria imported from Trello",
+                      "",
+                      ...criteria.map(item => {
+                        const checked = previousState.get(item) ? "x" : " ";
+                        return `- [${checked}] ${item}`;
+                      }),
+                      endMarker
+                    ].join("\n");
+
+                    if (body.includes(startMarker) && body.includes(endMarker)) {
+                      body = body.replace(
+                        new RegExp(`${startMarker}[\\s\\S]*?${endMarker}`),
+                        criteriaMarkdown
+                      );
+                    } else {
+                      body += `\n\n## Trello acceptance criteria\n\n${criteriaMarkdown}\n`;
+                    }
+
+                    await updatePullRequestBody(body);
+                  }
                 }
               } catch (error) {
-                if (!hasManualCriteria(body)) {
-                  errors.push(error.message);
-                } else {
-                  warnings.push(`${error.message}. Using the checklist already present in the PR description.`);
-                }
+                errors.push(error.message);
               }
             }
 
             const criteriaBlock = getCriteriaBlock(body);
-            const hasCriteriaChecklist = /^- \[[ xX]\] .+/gm.test(criteriaBlock);
             const uncheckedCriteria = [...criteriaBlock.matchAll(/^- \[ \] .+$/gm)];
 
-            if (!hasCriteriaChecklist) {
-              errors.push("Add at least one acceptance criterion as a checklist item in the Trello acceptance criteria section.");
-            }
-
-            if (uncheckedCriteria.length > 0) {
+            if (criteriaBlock && uncheckedCriteria.length > 0) {
               errors.push(
                 `There are ${uncheckedCriteria.length} unchecked Trello acceptance criteria. Check all of them before merging.`
               );
-            }
-
-            for (const warning of warnings) {
-              core.warning(warning);
             }
 
             if (errors.length > 0) {
