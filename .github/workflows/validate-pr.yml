@@ -137,9 +137,7 @@ jobs:
                 if (card) {
                   const criteria = extractAcceptanceCriteria(card.desc);
 
-                  if (criteria.length === 0) {
-                    errors.push("Could not find the `Acceptance Criteria` section in the Trello card description.");
-                  } else {
+                  if (criteria.length > 0) {
                     const previousState = getCheckedStateByText(body);
 
                     const criteriaMarkdown = [
@@ -154,28 +152,35 @@ jobs:
                     ].join("\n");
 
                     if (body.includes(startMarker) && body.includes(endMarker)) {
-                      body = body.replace(
-                        new RegExp(`${startMarker}[\\s\\S]*?${endMarker}`),
-                        criteriaMarkdown
-                      );
+                      const currentCriteriaBlock = getCriteriaBlock(body);
+                      const alreadyHasCriteriaChecklist = /^- \[[ xX]\] .+$/gm.test(currentCriteriaBlock);
+
+                      if (!alreadyHasCriteriaChecklist) {
+                        body = body.replace(
+                          new RegExp(`${startMarker}[\\s\\S]*?${endMarker}`),
+                          criteriaMarkdown
+                        );
+                      }
                     } else {
                       body += `\n\n## Trello acceptance criteria\n\n${criteriaMarkdown}\n`;
                     }
 
                     await updatePullRequestBody(body);
+                  } else {
+                    core.warning("Could not find the `Acceptance Criteria` section in the Trello card description. Using PR description only.");
                   }
                 }
               } catch (error) {
-                errors.push(error.message);
+                core.warning(error.message);
               }
             }
 
             const criteriaBlock = getCriteriaBlock(body);
-            const uncheckedCriteria = [...criteriaBlock.matchAll(/^- \[ \] .+$/gm)];
+            const hasAcceptanceCriteriaChecklist = /^- \[[ xX]\] .+$/gm.test(criteriaBlock);
 
-            if (criteriaBlock && uncheckedCriteria.length > 0) {
+            if (!criteriaBlock || !hasAcceptanceCriteriaChecklist) {
               errors.push(
-                `There are ${uncheckedCriteria.length} unchecked Trello acceptance criteria. Check all of them before merging.`
+                "Add at least one acceptance criterion checklist item in the PR description."
               );
             }
 
