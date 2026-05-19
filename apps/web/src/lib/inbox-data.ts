@@ -344,6 +344,5 @@ const MOCK_INBOX: InboxDeal[] = [
 ]
 
 export async function getInboxDeals(): Promise<InboxDeal[]> {
-  // TODO: substituir por GET /api/inbox
   return MOCK_INBOX
 }

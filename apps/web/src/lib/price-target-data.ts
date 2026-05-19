@@ -102,7 +102,6 @@ const MOCK_TARGETS: PriceTarget[] = [
 // --- Funções de acesso ---
 
 export async function getPriceTargets(): Promise<PriceTarget[]> {
-  // TODO: substituir por GET /api/price-targets
   return MOCK_TARGETS
 }
 
