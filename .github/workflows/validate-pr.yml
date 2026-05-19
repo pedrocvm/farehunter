@@ -38,11 +38,11 @@ jobs:
             const trelloMatch = body.match(trelloUrlRegex);
 
             if (!trelloMatch) {
-              errors.push("Informe a URL do card do Trello no campo `Trello:`.");
+              errors.push("Add the Trello card URL in the `Trello:` field.");
             }
 
             if (!screenshotRegex.test(body)) {
-              errors.push("Adicione pelo menos uma screenshot ou evidência visual no PR.");
+              errors.push("Add at least one screenshot or visual evidence to the PR.");
             }
 
             const startMarker = "<!-- trello-acceptance-criteria:start -->";
@@ -52,7 +52,7 @@ jobs:
               const normalized = String(desc || "").replace(/\r\n/g, "\n");
 
               const match = normalized.match(
-                /(?:^|\n)\s*(?:#{1,6}\s*)?(Critérios?\s+de\s+aceite|Acceptance\s+Criteria)\s*:?\s*\n([\s\S]*?)(?=\n\s*(?:#{1,6}\s*)?(Definição\s+de\s+pronto|Definition\s+of\s+Done|Checklist|Objetivo|Descrição)\s*:?\s*\n|$)/i
+                /(?:^|\n)\s*(?:#{1,6}\s*)?(Acceptance\s+Criteria|Critérios?\s+de\s+aceite)\s*:?\s*\n([\s\S]*?)(?=\n\s*(?:#{1,6}\s*)?(Definition\s+of\s+Done|Definição\s+de\s+pronto|Checklist|Objective|Objetivo|Description|Descrição)\s*:?\s*\n|$)/i
               );
 
               if (!match) return [];
@@ -110,7 +110,7 @@ jobs:
               const token = process.env.TRELLO_TOKEN;
 
               if (!key || !token) {
-                core.warning("Secrets TRELLO_API_KEY e TRELLO_TOKEN não configurados. Não foi possível importar acceptance criteria do Trello.");
+                core.warning("TRELLO_API_KEY and TRELLO_TOKEN secrets are not configured. Could not import acceptance criteria from Trello.");
                 return null;
               }
 
@@ -122,7 +122,7 @@ jobs:
               const response = await fetch(url);
 
               if (!response.ok) {
-                throw new Error(`Falha ao buscar card do Trello. HTTP ${response.status}`);
+                throw new Error(`Failed to fetch Trello card. HTTP ${response.status}`);
               }
 
               return await response.json();
@@ -138,13 +138,13 @@ jobs:
                   const criteria = extractAcceptanceCriteria(card.desc);
 
                   if (criteria.length === 0) {
-                    errors.push("Não encontrei a seção `Critérios de aceite` na descrição do card Trello.");
+                    errors.push("Could not find the `Acceptance Criteria` section in the Trello card description.");
                   } else {
                     const previousState = getCheckedStateByText(body);
 
                     const criteriaMarkdown = [
                       startMarker,
-                      "### Acceptance criteria importados do Trello",
+                      "### Acceptance criteria imported from Trello",
                       "",
                       ...criteria.map(item => {
                         const checked = previousState.get(item) ? "x" : " ";
@@ -159,7 +159,7 @@ jobs:
                         criteriaMarkdown
                       );
                     } else {
-                      body += `\n\n## Acceptance criteria do Trello\n\n${criteriaMarkdown}\n`;
+                      body += `\n\n## Trello acceptance criteria\n\n${criteriaMarkdown}\n`;
                     }
 
                     await updatePullRequestBody(body);
@@ -175,13 +175,13 @@ jobs:
 
             if (criteriaBlock && uncheckedCriteria.length > 0) {
               errors.push(
-                `Existem ${uncheckedCriteria.length} acceptance criteria do Trello ainda não marcados. Marque todos antes do merge.`
+                `There are ${uncheckedCriteria.length} unchecked Trello acceptance criteria. Check all of them before merging.`
               );
             }
 
             if (errors.length > 0) {
               core.setFailed([
-                "PR inválido:",
+                "Invalid PR:",
                 "",
                 ...errors.map(error => `- ${error}`)
               ].join("\n"));
