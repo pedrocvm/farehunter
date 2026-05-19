@@ -67,6 +67,8 @@ export function DashboardClient({ deals }: { deals: Deal[] }) {
   const [filters, setFilters] = useUrlState<Filters>(EMPTY_FILTERS)
   // null = modal fechado; Deal = modal aberto com os dados da oferta selecionada
   const [selectedDeal, setSelectedDeal] = useState<Deal | null>(null)
+  // Painel de filtros: fechado por padrão no mobile, aberto no desktop via CSS
+  const [filtersExpanded, setFiltersExpanded] = useState(false)
 
   // Opcoes dinamicas derivadas dos dados reais
   const origins = useMemo(() => unique(deals.map((d) => d.origin)).sort(), [deals])
@@ -110,17 +112,31 @@ export function DashboardClient({ deals }: { deals: Deal[] }) {
   return (
     <section className="space-y-6">
       {/* Painel de filtros */}
-      <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
+      <div className="rounded-lg border border-border bg-card shadow-sm">
+        {/* Cabeçalho — clicável no mobile para expandir/colapsar */}
+        <div className="flex items-center justify-between p-4">
+          <button
+            type="button"
+            onClick={() => setFiltersExpanded((v) => !v)}
+            className="flex items-center gap-2 md:cursor-default"
+            aria-expanded={filtersExpanded}
+            aria-controls="filter-panel"
+          >
             <span className="text-sm font-semibold">Filtros</span>
             {isFiltered && (
-              // Conta quantos filtros estão ativos — feedback visual rápido
               <span className="rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground">
                 {Object.values(filters).filter(Boolean).length}
               </span>
             )}
-          </div>
+            {/* Seta: visível só no mobile */}
+            <svg
+              className={cn('h-4 w-4 text-muted-foreground transition-transform md:hidden', filtersExpanded && 'rotate-180')}
+              viewBox="0 0 16 16" fill="none" aria-hidden="true"
+            >
+              <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+          </button>
+
           {isFiltered && (
             <button
               type="button"
@@ -132,6 +148,14 @@ export function DashboardClient({ deals }: { deals: Deal[] }) {
           )}
         </div>
 
+        {/* Grid de filtros: sempre visível no desktop (md:block), colapsável no mobile */}
+        <div
+          id="filter-panel"
+          className={cn(
+            'border-t border-border px-4 pb-4 pt-3',
+            filtersExpanded ? 'block' : 'hidden md:block',
+          )}
+        >
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <FilterField label="Origem">
             <select
@@ -210,6 +234,7 @@ export function DashboardClient({ deals }: { deals: Deal[] }) {
             />
           </FilterField>
         </div>
+        </div> {/* fecha filter-panel */}
       </div>
 
       {/* Contagem — só exibe quando há resultados */}

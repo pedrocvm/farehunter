@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 import Link from 'next/link'
+import { MobileMenu } from '@/components/mobile-menu'
 import './globals.css'
 
 const inter = Inter({ subsets: ['latin'] })
@@ -24,12 +25,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="pt-BR">
       <body className={inter.className}>
         <header className="border-b border-border">
-          <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
+          <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
             <Link href="/" className="text-xl font-bold tracking-tight hover:opacity-80 transition-opacity">
               FareHunter
             </Link>
 
-            <nav className="flex items-center gap-1" aria-label="Navegação principal">
+            {/* Navegação desktop — oculta em telas pequenas */}
+            <nav className="hidden items-center gap-1 md:flex" aria-label="Navegação principal">
               {NAV_LINKS.map(({ href, label }) => (
                 <Link
                   key={href}
@@ -40,10 +42,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </Link>
               ))}
             </nav>
+
+            {/* Menu mobile — oculto em desktop (o componente cuida disso internamente) */}
+            <MobileMenu links={NAV_LINKS} />
           </div>
         </header>
 
-        <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">{children}</main>
+        <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8 sm:px-6">{children}</main>
       </body>
     </html>
   )
