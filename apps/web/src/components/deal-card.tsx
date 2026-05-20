@@ -1,7 +1,6 @@
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { ScoreBadge } from '@/components/score-badge'
-import { DealStatusBadge } from '@/components/deal-status-badge'
 import type { Deal, DealStatus } from '@/lib/types'
 
 // Re-exporta Deal para que importações existentes de '@/components/deal-card'
@@ -104,7 +103,7 @@ export function DealCard({ deal, onClick }: DealCardProps) {
   return (
     <Link
       href={`/deals/${deal.id}`}
-      onClick={onClick}
+      {...(onClick !== undefined && { onClick })}
       className="group block focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
     >
       <article

@@ -17,7 +17,13 @@ type Fields = {
   cabinClass: string
 }
 
-type Errors = Partial<Record<keyof Fields, string>>
+type Errors = {
+  name?: string
+  origin?: string
+  destination?: string
+  maxPrice?: string
+  cabinClass?: string
+}
 
 const EMPTY: Fields = {
   name: '',

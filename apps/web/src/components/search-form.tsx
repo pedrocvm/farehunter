@@ -16,7 +16,15 @@ type SearchFields = {
   maxPrice: string
 }
 
-type FieldErrors = Partial<Record<keyof SearchFields, string>>
+type FieldErrors = {
+  origin?: string
+  destination?: string
+  departureDate?: string
+  returnDate?: string
+  cabinClass?: string
+  passengers?: string
+  maxPrice?: string
+}
 
 const EMPTY: SearchFields = {
   origin: '',

@@ -343,6 +343,6 @@ const MOCK_INBOX: InboxDeal[] = [
   },
 ]
 
-export async function getInboxDeals(): Promise<InboxDeal[]> {
-  return MOCK_INBOX
+export function getInboxDeals(): Promise<InboxDeal[]> {
+  return Promise.resolve(MOCK_INBOX)
 }

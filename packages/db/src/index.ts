@@ -12,4 +12,6 @@ if (process.env['NODE_ENV'] !== 'production') {
   globalForPrisma.prisma = prisma
 }
 
-export { Prisma } from '@prisma/client'
+// Re-export all Prisma-generated types and enums so consumers can
+// import from '@farehunter/db' instead of directly from '@prisma/client'.
+export * from '@prisma/client'

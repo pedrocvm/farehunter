@@ -62,7 +62,7 @@ function Label({ children }: { children: React.ReactNode }) {
   return <span className="mb-1 block text-xs font-medium text-muted-foreground">{children}</span>
 }
 
-function ErrorMsg({ msg }: { msg?: string }) {
+function ErrorMsg({ msg }: { msg: string | undefined }) {
   if (!msg) return null
   return <p className="mt-1 text-xs text-red-500">{msg}</p>
 }
@@ -81,7 +81,7 @@ export function AdvancedSearchForm({ onSearch }: Props) {
   // Estado do formulário sincronizado com a URL.
   // Reload e botão Voltar do browser restauram todos os campos automaticamente.
   const [form, setForm] = useUrlState<FormState>(DEFAULTS)
-  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [errors, setErrors] = useState<Partial<Record<string, string>>>({})
   const [submitted, setSubmitted] = useState(false)
 
   const mode = form.mode as SearchMode
@@ -171,9 +171,9 @@ export function AdvancedSearchForm({ onSearch }: Props) {
               placeholder="Ex: GRU"
               maxLength={3}
               autoComplete="off"
-              className={cn(inputCls, 'uppercase tracking-widest', errors.origin && 'border-red-400 focus:ring-red-400')}
+              className={cn(inputCls, 'uppercase tracking-widest', errors["origin"] && 'border-red-400 focus:ring-red-400')}
             />
-            <ErrorMsg msg={errors.origin} />
+            <ErrorMsg msg={errors["origin"]} />
           </FieldWrap>
 
           {/* Destino */}
@@ -194,11 +194,11 @@ export function AdvancedSearchForm({ onSearch }: Props) {
               className={cn(
                 inputCls,
                 'uppercase tracking-widest',
-                errors.destination && 'border-red-400 focus:ring-red-400',
+                errors["destination"] && 'border-red-400 focus:ring-red-400',
                 isAnywhere && !form.destination && 'placeholder:italic',
               )}
             />
-            <ErrorMsg msg={errors.destination} />
+            <ErrorMsg msg={errors["destination"]} />
           </FieldWrap>
 
           {/* Datas: Exato + Anywhere */}
@@ -210,9 +210,9 @@ export function AdvancedSearchForm({ onSearch }: Props) {
                   type="date"
                   value={form.departureDate}
                   onChange={(e) => setField('departureDate', e.target.value)}
-                  className={cn(inputCls, errors.departureDate && 'border-red-400 focus:ring-red-400')}
+                  className={cn(inputCls, errors["departureDate"] && 'border-red-400 focus:ring-red-400')}
                 />
-                <ErrorMsg msg={errors.departureDate} />
+                <ErrorMsg msg={errors["departureDate"]} />
               </FieldWrap>
 
               <FieldWrap>
@@ -233,9 +233,9 @@ export function AdvancedSearchForm({ onSearch }: Props) {
                   value={form.returnDate}
                   onChange={(e) => setField('returnDate', e.target.value)}
                   disabled={isOneWay}
-                  className={cn(inputCls, errors.returnDate && 'border-red-400 focus:ring-red-400')}
+                  className={cn(inputCls, errors["returnDate"] && 'border-red-400 focus:ring-red-400')}
                 />
-                <ErrorMsg msg={errors.returnDate} />
+                <ErrorMsg msg={errors["returnDate"]} />
               </FieldWrap>
             </>
           )}
@@ -249,9 +249,9 @@ export function AdvancedSearchForm({ onSearch }: Props) {
                   type="date"
                   value={form.dateRangeStart}
                   onChange={(e) => setField('dateRangeStart', e.target.value)}
-                  className={cn(inputCls, errors.dateRangeStart && 'border-red-400 focus:ring-red-400')}
+                  className={cn(inputCls, errors["dateRangeStart"] && 'border-red-400 focus:ring-red-400')}
                 />
-                <ErrorMsg msg={errors.dateRangeStart} />
+                <ErrorMsg msg={errors["dateRangeStart"]} />
               </FieldWrap>
 
               <FieldWrap>
@@ -260,9 +260,9 @@ export function AdvancedSearchForm({ onSearch }: Props) {
                   type="date"
                   value={form.dateRangeEnd}
                   onChange={(e) => setField('dateRangeEnd', e.target.value)}
-                  className={cn(inputCls, errors.dateRangeEnd && 'border-red-400 focus:ring-red-400')}
+                  className={cn(inputCls, errors["dateRangeEnd"] && 'border-red-400 focus:ring-red-400')}
                 />
-                <ErrorMsg msg={errors.dateRangeEnd} />
+                <ErrorMsg msg={errors["dateRangeEnd"]} />
               </FieldWrap>
 
               <FieldWrap>
@@ -273,9 +273,9 @@ export function AdvancedSearchForm({ onSearch }: Props) {
                   max={365}
                   value={form.minDays}
                   onChange={(e) => setField('minDays', e.target.value)}
-                  className={cn(inputCls, errors.minDays && 'border-red-400 focus:ring-red-400')}
+                  className={cn(inputCls, errors["minDays"] && 'border-red-400 focus:ring-red-400')}
                 />
-                <ErrorMsg msg={errors.minDays} />
+                <ErrorMsg msg={errors["minDays"]} />
               </FieldWrap>
 
               <FieldWrap>
@@ -286,9 +286,9 @@ export function AdvancedSearchForm({ onSearch }: Props) {
                   max={365}
                   value={form.maxDays}
                   onChange={(e) => setField('maxDays', e.target.value)}
-                  className={cn(inputCls, errors.maxDays && 'border-red-400 focus:ring-red-400')}
+                  className={cn(inputCls, errors["maxDays"] && 'border-red-400 focus:ring-red-400')}
                 />
-                <ErrorMsg msg={errors.maxDays} />
+                <ErrorMsg msg={errors["maxDays"]} />
               </FieldWrap>
             </>
           )}
@@ -313,7 +313,7 @@ export function AdvancedSearchForm({ onSearch }: Props) {
             <select
               value={form.passengers}
               onChange={(e) => setField('passengers', e.target.value)}
-              className={cn(selectCls, errors.passengers && 'border-red-400')}
+              className={cn(selectCls, errors["passengers"] && 'border-red-400')}
             >
               {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
                 <option key={n} value={n}>
@@ -321,7 +321,7 @@ export function AdvancedSearchForm({ onSearch }: Props) {
                 </option>
               ))}
             </select>
-            <ErrorMsg msg={errors.passengers} />
+            <ErrorMsg msg={errors["passengers"]} />
           </FieldWrap>
         </div>
       </div>

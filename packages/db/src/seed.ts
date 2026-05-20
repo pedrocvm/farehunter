@@ -54,6 +54,10 @@ async function seed() {
       { iataCode: 'JFK', name: 'John F. Kennedy International Airport', city: 'Nova York', country: 'Estados Unidos', countryCode: 'US', timezone: 'America/New_York', latitude: 40.6413, longitude: -73.7781 },
       { iataCode: 'GRU', name: 'Aeroporto Internacional de Guarulhos', city: 'São Paulo', country: 'Brasil', countryCode: 'BR', timezone: 'America/Sao_Paulo', latitude: -23.4356, longitude: -46.4731 },
       { iataCode: 'GIG', name: 'Aeroporto Internacional Tom Jobim', city: 'Rio de Janeiro', country: 'Brasil', countryCode: 'BR', timezone: 'America/Sao_Paulo', latitude: -22.8099, longitude: -43.2505 },
+      { iataCode: 'CGH', name: 'Aeroporto de Congonhas', city: 'São Paulo', country: 'Brasil', countryCode: 'BR', timezone: 'America/Sao_Paulo', latitude: -23.6261, longitude: -46.6564 },
+      { iataCode: 'REC', name: 'Aeroporto Internacional do Recife', city: 'Recife', country: 'Brasil', countryCode: 'BR', timezone: 'America/Recife', latitude: -8.1265, longitude: -34.9237 },
+      { iataCode: 'EZE', name: 'Aeroporto Internacional Ministro Pistarini', city: 'Buenos Aires', country: 'Argentina', countryCode: 'AR', timezone: 'America/Argentina/Buenos_Aires', latitude: -34.8222, longitude: -58.5358 },
+      { iataCode: 'MIA', name: 'Miami International Airport', city: 'Miami', country: 'Estados Unidos', countryCode: 'US', timezone: 'America/New_York', latitude: 25.7959, longitude: -80.2870 },
     ],
     skipDuplicates: true,
   })
@@ -80,6 +84,7 @@ async function seed() {
       { iataCode: 'LA', name: 'LATAM Airlines', country: 'Chile', isLowCost: false, hasFreeBag: true },
       { iataCode: 'AD', name: 'Azul Linhas Aéreas', country: 'Brasil', isLowCost: false, hasFreeBag: true },
       { iataCode: 'G3', name: 'Gol Linhas Aéreas', country: 'Brasil', isLowCost: true, hasFreeBag: false },
+      { iataCode: 'AR', name: 'Aerolíneas Argentinas', country: 'Argentina', isLowCost: false, hasFreeBag: true },
     ],
     skipDuplicates: true,
   })
@@ -121,6 +126,13 @@ async function seed() {
     ['LIS', 'GRU'],
     ['LIS', 'JFK'],
     ['VGO', 'CDG'],
+    // Rotas brasileiras (espelham os mocks da UI)
+    ['GRU', 'LIS'],
+    ['GRU', 'BCN'],
+    ['GRU', 'CDG'],
+    ['GRU', 'MIA'],
+    ['GRU', 'EZE'],
+    ['CGH', 'REC'],
   ] as const
 
   const routes: Record<string, string> = {}
@@ -192,6 +204,8 @@ async function seed() {
       userId: user.id,
       name: 'Europa Barata',
       originCode: 'OPO',
+      currency: 'EUR',
+      cabinClass: 'ECONOMY',
     },
   })
 
@@ -200,6 +214,10 @@ async function seed() {
       userId: user.id,
       name: 'Brasil Abaixo de 500€',
       originCode: 'LIS',
+      destinationCode: 'GRU',
+      maxPrice: 500,
+      currency: 'EUR',
+      cabinClass: 'ECONOMY',
     },
   })
 
@@ -208,6 +226,8 @@ async function seed() {
       userId: user.id,
       name: 'Executiva Barata',
       originCode: 'LIS',
+      currency: 'EUR',
+      cabinClass: 'BUSINESS',
     },
   })
 
@@ -216,6 +236,58 @@ async function seed() {
       userId: user.id,
       name: 'Fim de Semana Barato',
       originCode: 'OPO',
+      maxPrice: 70,
+      currency: 'EUR',
+      cabinClass: 'ECONOMY',
+    },
+  })
+
+  // Watchlists brasileiras — espelham os mocks da UI
+  const watchLisboa = await prisma.watchlist.create({
+    data: {
+      userId: user.id,
+      name: 'Lisboa no inverno',
+      originCode: 'GRU',
+      destinationCode: 'LIS',
+      maxPrice: 2000,
+      currency: 'BRL',
+      cabinClass: 'ECONOMY',
+    },
+  })
+
+  const watchRecife = await prisma.watchlist.create({
+    data: {
+      userId: user.id,
+      name: 'Recife — feriado',
+      originCode: 'CGH',
+      destinationCode: 'REC',
+      maxPrice: 500,
+      currency: 'BRL',
+      cabinClass: 'ECONOMY',
+    },
+  })
+
+  const watchMiami = await prisma.watchlist.create({
+    data: {
+      userId: user.id,
+      name: 'Miami executiva',
+      originCode: 'GRU',
+      destinationCode: 'MIA',
+      currency: 'BRL',
+      cabinClass: 'BUSINESS',
+      isActive: false,
+    },
+  })
+
+  const watchParis = await prisma.watchlist.create({
+    data: {
+      userId: user.id,
+      name: 'Paris qualquer época',
+      originCode: 'GRU',
+      destinationCode: 'CDG',
+      maxPrice: 1800,
+      currency: 'BRL',
+      cabinClass: 'ECONOMY',
     },
   })
 
@@ -278,8 +350,56 @@ async function seed() {
         minTripDays: 2,
         maxTripDays: 4,
       },
+      // Targets brasileiros
+      {
+        userId: user.id,
+        watchlistId: watchLisboa.id,
+        originCode: 'GRU',
+        destinationCode: 'LIS',
+        cabinClass: 'ECONOMY',
+        maxPrice: 2000,
+        currency: 'BRL',
+        minTripDays: 7,
+        maxTripDays: 21,
+      },
+      {
+        userId: user.id,
+        watchlistId: watchRecife.id,
+        originCode: 'CGH',
+        destinationCode: 'REC',
+        cabinClass: 'ECONOMY',
+        maxPrice: 500,
+        currency: 'BRL',
+        minTripDays: 4,
+        maxTripDays: 10,
+      },
+      {
+        userId: user.id,
+        watchlistId: watchMiami.id,
+        originCode: 'GRU',
+        destinationCode: 'MIA',
+        cabinClass: 'BUSINESS',
+        maxPrice: 3500,
+        currency: 'BRL',
+        minTripDays: 7,
+        maxTripDays: 14,
+      },
+      {
+        userId: user.id,
+        watchlistId: watchParis.id,
+        originCode: 'GRU',
+        destinationCode: 'CDG',
+        cabinClass: 'ECONOMY',
+        maxPrice: 1800,
+        currency: 'BRL',
+        minTripDays: 7,
+        maxTripDays: 14,
+      },
     ],
   })
+
+  // Supress the watchlist vars not used elsewhere
+  void watchLisboa; void watchRecife; void watchMiami; void watchParis
 
   // ─── Notification Rules ────────────────────────────────────────────────────
 
@@ -432,6 +552,97 @@ async function seed() {
       priority: 4,
       attempts: 1,
       startedAt: new Date(Date.now() - 480000),
+      completedAt: new Date(),
+      resultsFound: 1,
+    },
+  })
+
+  const jobGruLis = await prisma.searchJob.create({
+    data: {
+      routeId: routes['GRU-LIS']!,
+      adapterId: mockAdapter.id,
+      status: 'COMPLETED',
+      departureDateMin: dt('2025-08-01T00:00:00Z'),
+      departureDateMax: dt('2025-09-30T00:00:00Z'),
+      priority: 8,
+      attempts: 1,
+      startedAt: new Date(Date.now() - 540000),
+      completedAt: new Date(),
+      resultsFound: 2,
+    },
+  })
+
+  const jobGruBcn = await prisma.searchJob.create({
+    data: {
+      routeId: routes['GRU-BCN']!,
+      adapterId: mockAdapter.id,
+      status: 'COMPLETED',
+      departureDateMin: dt('2025-09-01T00:00:00Z'),
+      departureDateMax: dt('2025-09-30T00:00:00Z'),
+      priority: 6,
+      attempts: 1,
+      startedAt: new Date(Date.now() - 600000),
+      completedAt: new Date(),
+      resultsFound: 1,
+    },
+  })
+
+  const jobCghRec = await prisma.searchJob.create({
+    data: {
+      routeId: routes['CGH-REC']!,
+      adapterId: mockAdapter.id,
+      status: 'COMPLETED',
+      departureDateMin: dt('2025-07-15T00:00:00Z'),
+      departureDateMax: dt('2025-08-15T00:00:00Z'),
+      priority: 9,
+      attempts: 1,
+      startedAt: new Date(Date.now() - 660000),
+      completedAt: new Date(),
+      resultsFound: 1,
+    },
+  })
+
+  const jobGruMia = await prisma.searchJob.create({
+    data: {
+      routeId: routes['GRU-MIA']!,
+      adapterId: mockAdapter.id,
+      status: 'COMPLETED',
+      cabinClass: 'BUSINESS',
+      departureDateMin: dt('2025-10-01T00:00:00Z'),
+      departureDateMax: dt('2025-10-31T00:00:00Z'),
+      priority: 7,
+      attempts: 1,
+      startedAt: new Date(Date.now() - 720000),
+      completedAt: new Date(),
+      resultsFound: 1,
+    },
+  })
+
+  const jobGruEze = await prisma.searchJob.create({
+    data: {
+      routeId: routes['GRU-EZE']!,
+      adapterId: mockAdapter.id,
+      status: 'COMPLETED',
+      departureDateMin: dt('2025-07-10T00:00:00Z'),
+      departureDateMax: dt('2025-07-31T00:00:00Z'),
+      priority: 5,
+      attempts: 1,
+      startedAt: new Date(Date.now() - 780000),
+      completedAt: new Date(),
+      resultsFound: 1,
+    },
+  })
+
+  const jobGruCdg = await prisma.searchJob.create({
+    data: {
+      routeId: routes['GRU-CDG']!,
+      adapterId: mockAdapter.id,
+      status: 'COMPLETED',
+      departureDateMin: dt('2025-09-15T00:00:00Z'),
+      departureDateMax: dt('2025-10-15T00:00:00Z'),
+      priority: 6,
+      attempts: 1,
+      startedAt: new Date(Date.now() - 840000),
       completedAt: new Date(),
       resultsFound: 1,
     },
@@ -970,6 +1181,270 @@ async function seed() {
     ],
   })
 
+  // ─── Fare Results (brasileiros — espelham mocks da UI) ───────────────────────
+  // BR-1. GRU→LIS — ACTIVE (imperdível): TAP direto, R$1850
+  const fareBr1 = await prisma.fareResult.create({
+    data: {
+      routeId: routes['GRU-LIS']!,
+      jobId: jobGruLis.id,
+      airlineCode: 'TP',
+      cabinClass: 'ECONOMY',
+      tripType: 'ROUND_TRIP',
+      departureAt: dt('2025-08-10T10:00:00Z'),
+      returnAt: dt('2025-08-24T18:00:00Z'),
+      durationMinutes: 660,
+      stops: 0,
+      price: 1850,
+      currency: 'BRL',
+      priceEur: 310,
+      taxes: 280,
+      fees: 45,
+      includedBagKg: 23,
+      status: 'ACTIVE',
+      alertLevel: 'EXCELLENT',
+      resultHash: fareHash('GRU', 'LIS', '2025-08-10T10:00:00Z', 'TP', '1850'),
+      source: 'mock',
+      expiresAt: addHours(new Date(), 36),
+      opportunityScore: 92,
+      confidenceScore: 88,
+      personalFitScore: 85,
+      expiryRiskScore: 40,
+      travelFriction: 12,
+    },
+  })
+  await prisma.fareSegment.create({ data: {
+    fareId: fareBr1.id, sequence: 0,
+    originCode: 'GRU', destinationCode: 'LIS', airlineCode: 'TP',
+    flightNumber: 'TP085', departureAt: dt('2025-08-10T10:00:00Z'), arrivalAt: dt('2025-08-10T21:00:00Z'),
+    durationMinutes: 660, cabinClass: 'ECONOMY', aircraft: 'Airbus A330-900',
+  } })
+
+  // BR-2. GRU→LIS — LOW_CONFIDENCE: Iberia 1 escala, R$2400
+  const fareBr2 = await prisma.fareResult.create({
+    data: {
+      routeId: routes['GRU-LIS']!,
+      jobId: jobGruLis.id,
+      airlineCode: 'IB',
+      cabinClass: 'ECONOMY',
+      tripType: 'ONE_WAY',
+      departureAt: dt('2025-08-15T22:00:00Z'),
+      durationMinutes: 780,
+      layoverMinutes: 120,
+      stops: 1,
+      price: 2400,
+      currency: 'BRL',
+      priceEur: 400,
+      taxes: 350,
+      fees: 60,
+      includedBagKg: 23,
+      status: 'LOW_CONFIDENCE',
+      alertLevel: 'NORMAL',
+      resultHash: fareHash('GRU', 'LIS', '2025-08-15T22:00:00Z', 'IB', '2400'),
+      source: 'mock',
+      expiresAt: addHours(new Date(), 12),
+      opportunityScore: 55,
+      confidenceScore: 38,
+      personalFitScore: 60,
+      expiryRiskScore: 75,
+      travelFriction: 30,
+    },
+  })
+  await prisma.fareSegment.createMany({ data: [
+    { fareId: fareBr2.id, sequence: 0, originCode: 'GRU', destinationCode: 'MAD', airlineCode: 'IB',
+      flightNumber: 'IB6830', departureAt: dt('2025-08-15T22:00:00Z'), arrivalAt: dt('2025-08-16T12:00:00Z'),
+      durationMinutes: 660, cabinClass: 'ECONOMY', aircraft: 'Airbus A350-900' },
+    { fareId: fareBr2.id, sequence: 1, originCode: 'MAD', destinationCode: 'LIS', airlineCode: 'IB',
+      flightNumber: 'IB0833', departureAt: dt('2025-08-16T14:00:00Z'), arrivalAt: dt('2025-08-16T14:55:00Z'),
+      durationMinutes: 55, cabinClass: 'ECONOMY', aircraft: 'Airbus A320' },
+  ] })
+
+  // BR-3. GRU→BCN — ACTIVE: Iberia 1 escala, R$2100
+  const fareBr3 = await prisma.fareResult.create({
+    data: {
+      routeId: routes['GRU-BCN']!,
+      jobId: jobGruBcn.id,
+      airlineCode: 'IB',
+      cabinClass: 'ECONOMY',
+      tripType: 'ONE_WAY',
+      departureAt: dt('2025-09-01T08:00:00Z'),
+      durationMinutes: 750,
+      layoverMinutes: 90,
+      stops: 1,
+      price: 2100,
+      currency: 'BRL',
+      priceEur: 350,
+      taxes: 310,
+      fees: 55,
+      includedBagKg: 23,
+      status: 'ACTIVE',
+      alertLevel: 'STRONG',
+      resultHash: fareHash('GRU', 'BCN', '2025-09-01T08:00:00Z', 'IB', '2100'),
+      source: 'mock',
+      expiresAt: addHours(new Date(), 48),
+      opportunityScore: 78,
+      confidenceScore: 82,
+      personalFitScore: 72,
+      expiryRiskScore: 28,
+      travelFriction: 22,
+    },
+  })
+  await prisma.fareSegment.createMany({ data: [
+    { fareId: fareBr3.id, sequence: 0, originCode: 'GRU', destinationCode: 'MAD', airlineCode: 'IB',
+      flightNumber: 'IB6830', departureAt: dt('2025-09-01T08:00:00Z'), arrivalAt: dt('2025-09-01T21:00:00Z'),
+      durationMinutes: 660, cabinClass: 'ECONOMY', aircraft: 'Airbus A350-900' },
+    { fareId: fareBr3.id, sequence: 1, originCode: 'MAD', destinationCode: 'BCN', airlineCode: 'IB',
+      flightNumber: 'IB0422', departureAt: dt('2025-09-01T22:30:00Z'), arrivalAt: dt('2025-09-01T23:40:00Z'),
+      durationMinutes: 70, cabinClass: 'ECONOMY', aircraft: 'Airbus A320' },
+  ] })
+
+  // BR-4. CGH→REC — ACTIVE (imperdível): LATAM direto, R$480
+  const fareBr4 = await prisma.fareResult.create({
+    data: {
+      routeId: routes['CGH-REC']!,
+      jobId: jobCghRec.id,
+      airlineCode: 'LA',
+      cabinClass: 'ECONOMY',
+      tripType: 'ROUND_TRIP',
+      departureAt: dt('2025-07-20T06:00:00Z'),
+      returnAt: dt('2025-07-27T20:00:00Z'),
+      durationMinutes: 195,
+      stops: 0,
+      price: 480,
+      currency: 'BRL',
+      priceEur: 80,
+      taxes: 65,
+      fees: 15,
+      includedBagKg: 10,
+      status: 'ACTIVE',
+      alertLevel: 'EXCELLENT',
+      resultHash: fareHash('CGH', 'REC', '2025-07-20T06:00:00Z', 'LA', '480'),
+      source: 'mock',
+      expiresAt: addHours(new Date(), 18),
+      opportunityScore: 96,
+      confidenceScore: 91,
+      personalFitScore: 89,
+      expiryRiskScore: 55,
+      travelFriction: 5,
+    },
+  })
+  await prisma.fareSegment.create({ data: {
+    fareId: fareBr4.id, sequence: 0,
+    originCode: 'CGH', destinationCode: 'REC', airlineCode: 'LA',
+    flightNumber: 'LA3461', departureAt: dt('2025-07-20T06:00:00Z'), arrivalAt: dt('2025-07-20T09:15:00Z'),
+    durationMinutes: 195, cabinClass: 'ECONOMY', aircraft: 'Airbus A320',
+  } })
+
+  // BR-5. GRU→MIA — NEEDS_REVIEW: LATAM executiva, R$3200
+  const fareBr5 = await prisma.fareResult.create({
+    data: {
+      routeId: routes['GRU-MIA']!,
+      jobId: jobGruMia.id,
+      airlineCode: 'LA',
+      cabinClass: 'BUSINESS',
+      tripType: 'ROUND_TRIP',
+      departureAt: dt('2025-10-05T14:00:00Z'),
+      returnAt: dt('2025-10-15T22:00:00Z'),
+      durationMinutes: 600,
+      stops: 0,
+      price: 3200,
+      currency: 'BRL',
+      priceEur: 533,
+      taxes: 480,
+      fees: 80,
+      includedBagKg: 32,
+      status: 'NEEDS_REVIEW',
+      alertLevel: 'NORMAL',
+      resultHash: fareHash('GRU', 'MIA', '2025-10-05T14:00:00Z', 'LA', '3200'),
+      source: 'mock',
+      expiresAt: addHours(new Date(), 6),
+      opportunityScore: 44,
+      confidenceScore: 50,
+      personalFitScore: 70,
+      expiryRiskScore: 88,
+      travelFriction: 15,
+    },
+  })
+  await prisma.fareSegment.create({ data: {
+    fareId: fareBr5.id, sequence: 0,
+    originCode: 'GRU', destinationCode: 'MIA', airlineCode: 'LA',
+    flightNumber: 'LA8082', departureAt: dt('2025-10-05T14:00:00Z'), arrivalAt: dt('2025-10-06T00:00:00Z'),
+    durationMinutes: 600, cabinClass: 'BUSINESS', aircraft: 'Boeing 787-9',
+  } })
+
+  // BR-6. GRU→EZE — EXPIRED: Aerolíneas Argentinas direto, R$390
+  const fareBr6 = await prisma.fareResult.create({
+    data: {
+      routeId: routes['GRU-EZE']!,
+      jobId: jobGruEze.id,
+      airlineCode: 'AR',
+      cabinClass: 'ECONOMY',
+      tripType: 'ROUND_TRIP',
+      departureAt: dt('2025-07-12T07:30:00Z'),
+      returnAt: dt('2025-07-14T18:00:00Z'),
+      durationMinutes: 180,
+      stops: 0,
+      price: 390,
+      currency: 'BRL',
+      priceEur: 65,
+      taxes: 55,
+      fees: 10,
+      includedBagKg: 15,
+      status: 'EXPIRED',
+      alertLevel: 'NORMAL',
+      resultHash: fareHash('GRU', 'EZE', '2025-07-12T07:30:00Z', 'AR', '390'),
+      source: 'mock',
+      expiresAt: addHours(new Date(), -24),
+      opportunityScore: 80,
+      confidenceScore: 75,
+      personalFitScore: 65,
+      expiryRiskScore: null,
+      travelFriction: 8,
+    },
+  })
+  await prisma.fareSegment.create({ data: {
+    fareId: fareBr6.id, sequence: 0,
+    originCode: 'GRU', destinationCode: 'EZE', airlineCode: 'AR',
+    flightNumber: 'AR1104', departureAt: dt('2025-07-12T07:30:00Z'), arrivalAt: dt('2025-07-12T10:30:00Z'),
+    durationMinutes: 180, cabinClass: 'ECONOMY', aircraft: 'Boeing 737-800',
+  } })
+
+  // BR-7. GRU→CDG — UNVERIFIED: Air France direto, R$1650
+  const fareBr7 = await prisma.fareResult.create({
+    data: {
+      routeId: routes['GRU-CDG']!,
+      jobId: jobGruCdg.id,
+      airlineCode: 'AF',
+      cabinClass: 'ECONOMY',
+      tripType: 'ROUND_TRIP',
+      departureAt: dt('2025-09-20T23:00:00Z'),
+      returnAt: dt('2025-10-05T07:00:00Z'),
+      durationMinutes: 720,
+      stops: 0,
+      price: 1650,
+      currency: 'BRL',
+      priceEur: 275,
+      taxes: 250,
+      fees: 40,
+      includedBagKg: 23,
+      status: 'UNVERIFIED',
+      alertLevel: 'NORMAL',
+      resultHash: fareHash('GRU', 'CDG', '2025-09-20T23:00:00Z', 'AF', '1650'),
+      source: 'mock',
+      expiresAt: addHours(new Date(), 72),
+      opportunityScore: 70,
+      confidenceScore: 45,
+      personalFitScore: 75,
+      expiryRiskScore: 20,
+      travelFriction: 12,
+    },
+  })
+  await prisma.fareSegment.create({ data: {
+    fareId: fareBr7.id, sequence: 0,
+    originCode: 'GRU', destinationCode: 'CDG', airlineCode: 'AF',
+    flightNumber: 'AF442', departureAt: dt('2025-09-20T23:00:00Z'), arrivalAt: dt('2025-09-21T11:00:00Z'),
+    durationMinutes: 720, cabinClass: 'ECONOMY', aircraft: 'Boeing 777-300ER',
+  } })
+
   // ─── Fare Snapshots ────────────────────────────────────────────────────────
 
   const snapshotData = [
@@ -1046,11 +1521,12 @@ async function seed() {
   })
 
   console.log('✅ Seed concluído com sucesso.')
-  console.log(`   Aeroportos: 18`)
-  console.log(`   Companhias: 18`)
-  console.log(`   Rotas: ${Object.keys(routes).length}`)
-  console.log(`   Tarifas: 10`)
-  console.log(`   Usuário demo: pedro@farehunter.local (OPO)`)
+  console.log(`   Aeroportos: 22 (18 originais + CGH, REC, EZE, MIA)`)
+  console.log(`   Companhias: 19 (18 originais + AR)`)
+  console.log(`   Rotas: ${Object.keys(routes).length} (8 europeias + 6 brasileiras)`)
+  console.log(`   Tarifas: 17 (10 originais + 7 brasileiras espelhando a UI)`)
+  console.log(`   Watchlists: 8 (4 europeias + 4 brasileiras)`)
+  console.log(`   Usuário demo: pedro@farehunter.local (OPO/GRU)`)
 
   await prisma.$disconnect()
 }

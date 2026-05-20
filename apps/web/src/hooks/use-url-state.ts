@@ -40,8 +40,8 @@ export function useUrlState<T extends Record<string, string>>(
         // Constrói a nova query string omitindo valores iguais ao default
         const params = new URLSearchParams()
         for (const [key, value] of Object.entries(next)) {
-          const isDefault = value === undefined || value === (defaults as Record<string, string>)[key]
-          if (!isDefault) params.set(key, value as string)
+          const isDefault = value === (defaults as Record<string, string>)[key]
+          if (!isDefault) params.set(key, value)
         }
 
         const query = params.toString()

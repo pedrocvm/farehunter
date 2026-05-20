@@ -101,11 +101,12 @@ const MOCK_TARGETS: PriceTarget[] = [
 
 // --- Funções de acesso ---
 
-export async function getPriceTargets(): Promise<PriceTarget[]> {
-  return MOCK_TARGETS
+export function getPriceTargets(): Promise<PriceTarget[]> {
+  return Promise.resolve(MOCK_TARGETS)
 }
 
-export async function deletePriceTarget(id: string): Promise<void> {
+export function deletePriceTarget(id: string): Promise<void> {
   // TODO: substituir por DELETE /api/price-targets/:id
   console.info('[price-target] delete', id)
+  return Promise.resolve()
 }

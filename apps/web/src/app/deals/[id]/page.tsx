@@ -75,9 +75,9 @@ function ScoreBar({ score }: { score: number }) {
 
 function ScoreSection({ deal }: { deal: Deal }) {
   const scores: { label: string; score?: number }[] = [
-    { label: 'Oportunidade', score: deal.opportunityScore },
-    { label: 'Confiança', score: deal.confidenceScore },
-    { label: 'Fit pessoal', score: deal.personalFitScore },
+    { label: 'Oportunidade', ...(deal.opportunityScore !== undefined && { score: deal.opportunityScore }) },
+    { label: 'Confiança', ...(deal.confidenceScore !== undefined && { score: deal.confidenceScore }) },
+    { label: 'Fit pessoal', ...(deal.personalFitScore !== undefined && { score: deal.personalFitScore }) },
   ]
 
   const visible = scores.filter((s) => s.score != null)

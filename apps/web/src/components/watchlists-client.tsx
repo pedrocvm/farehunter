@@ -16,20 +16,20 @@ export function WatchlistsClient({ initial }: { initial: Watchlist[] }) {
     setWatchlists((prev) => [created, ...prev])
   }
 
-  async function handleToggle(id: string) {
+  function handleToggle(id: string) {
     setWatchlists((prev) =>
       prev.map((wl) => {
         if (wl.id !== id) return wl
         const next = wl.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
-        toggleWatchlistStatus(id, next) // fire-and-forget; sem await p/ não bloquear UI
+        void toggleWatchlistStatus(id, next) // fire-and-forget; sem await p/ não bloquear UI
         return { ...wl, status: next }
       }),
     )
   }
 
-  async function handleDelete(id: string) {
+  function handleDelete(id: string) {
     setWatchlists((prev) => prev.filter((wl) => wl.id !== id))
-    deleteWatchlist(id) // fire-and-forget
+    void deleteWatchlist(id) // fire-and-forget
   }
 
   const active = watchlists.filter((wl) => wl.status === 'ACTIVE').length

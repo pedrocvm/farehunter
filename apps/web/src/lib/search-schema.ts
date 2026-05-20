@@ -108,7 +108,7 @@ export function validateSearch(
     mode === 'exact' ? exactSchema : mode === 'flexible' ? flexibleSchema : anywhereSchema
   const result = schema.safeParse({ ...data, mode })
 
-  if (result.success) return { success: true, data: result.data as SearchParams }
+  if (result.success) return { success: true, data: result.data }
 
   const errors: Record<string, string> = {}
   for (const issue of result.error.issues) {

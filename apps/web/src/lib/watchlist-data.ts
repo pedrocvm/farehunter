@@ -73,27 +73,29 @@ const MOCK_WATCHLISTS: Watchlist[] = [
 
 // --- Funções de acesso (stubs prontos para integração real) ---
 
-export async function getWatchlists(): Promise<Watchlist[]> {
+export function getWatchlists(): Promise<Watchlist[]> {
   // TODO: substituir por GET /api/watchlists
-  return MOCK_WATCHLISTS
+  return Promise.resolve(MOCK_WATCHLISTS)
 }
 
-export async function createWatchlist(input: CreateWatchlistInput): Promise<Watchlist> {
+export function createWatchlist(input: CreateWatchlistInput): Promise<Watchlist> {
   // TODO: substituir por POST /api/watchlists
-  return {
+  return Promise.resolve({
     ...input,
-    id: `wl-${Date.now()}`,
+    id: `wl-${String(Date.now())}`,
     createdAt: new Date().toISOString(),
     matchCount: 0,
-  }
+  })
 }
 
-export async function toggleWatchlistStatus(id: string, status: WatchlistStatus): Promise<void> {
+export function toggleWatchlistStatus(id: string, status: WatchlistStatus): Promise<void> {
   // TODO: substituir por PATCH /api/watchlists/:id
   console.info('[watchlist] toggle', id, status)
+  return Promise.resolve()
 }
 
-export async function deleteWatchlist(id: string): Promise<void> {
+export function deleteWatchlist(id: string): Promise<void> {
   // TODO: substituir por DELETE /api/watchlists/:id
   console.info('[watchlist] delete', id)
+  return Promise.resolve()
 }

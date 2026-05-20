@@ -132,11 +132,11 @@ const MOCK_FARES: Deal[] = [
   },
 ]
 
-export async function getDeals(): Promise<Deal[]> {
-  return MOCK_FARES
+export function getDeals(): Promise<Deal[]> {
+  return Promise.resolve(MOCK_FARES)
 }
 
 // Busca por id — O(n) e aceitavel com mock; com BD sera uma query indexada.
-export async function getDealById(id: string): Promise<Deal | null> {
-  return MOCK_FARES.find((d) => d.id === id) ?? null
+export function getDealById(id: string): Promise<Deal | null> {
+  return Promise.resolve(MOCK_FARES.find((d) => d.id === id) ?? null)
 }
