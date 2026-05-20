@@ -1,4 +1,12 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion, @typescript-eslint/restrict-template-expressions */
+// Load DATABASE_URL from .env when running via tsx (tsx doesn't auto-load dotenv).
+import { config } from 'dotenv'
+import { resolve } from 'path'
+import { fileURLToPath } from 'url'
+
+const __dirname = fileURLToPath(new URL('.', import.meta.url))
+config({ path: resolve(__dirname, '../.env') })
+
 import { createHash } from 'crypto'
 import { PrismaClient } from '@prisma/client'
 
