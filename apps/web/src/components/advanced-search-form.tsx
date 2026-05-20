@@ -118,7 +118,6 @@ export function AdvancedSearchForm({ onSearch }: Props) {
 
     setErrors({})
     onSearch?.(result.data)
-    console.info('[search] params', result.data)
   }
 
   const isAnywhere = mode === 'anywhere'

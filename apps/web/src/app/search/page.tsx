@@ -1,5 +1,4 @@
-import { Suspense } from 'react'
-import { AdvancedSearchForm } from '@/components/advanced-search-form'
+import { SearchPageClient } from '@/components/search-page-client'
 
 export default function SearchPage() {
   return (
@@ -11,10 +10,10 @@ export default function SearchPage() {
         </p>
       </div>
 
-      {/* Suspense é obrigatório no App Router quando o filho usa useSearchParams() */}
-      <Suspense>
-        <AdvancedSearchForm />
-      </Suspense>
+      {/* SearchPageClient é um client component que gerencia o fetch para
+          POST /api/search e exibe o feedback (loading / success / error).
+          Suspense para useSearchParams() é tratado dentro do componente. */}
+      <SearchPageClient />
     </div>
   )
 }
