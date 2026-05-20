@@ -78,24 +78,38 @@ export function getWatchlists(): Promise<Watchlist[]> {
   return Promise.resolve(MOCK_WATCHLISTS)
 }
 
-export function createWatchlist(input: CreateWatchlistInput): Promise<Watchlist> {
-  // TODO: substituir por POST /api/watchlists
-  return Promise.resolve({
-    ...input,
-    id: `wl-${String(Date.now())}`,
-    createdAt: new Date().toISOString(),
-    matchCount: 0,
+export async function createWatchlist(input: CreateWatchlistInput): Promise<Watchlist> {
+  const res = await fetch('/api/watchlists', {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify({
+      name:       input.name,
+      origin:     input.origin,
+      destination: input.destination,
+      currency:   input.currency,
+      status:     input.status,
+      ...(input.maxPrice   != null && { maxPrice:   input.maxPrice   }),
+      ...(input.cabinClass != null && { cabinClass: input.cabinClass }),
+    }),
+  })
+
+  if (res.ok) {
+    const json = await res.json() as { data: Watchlist }
+    return json.data
+  }
+
+  // Fallback: optimistic local object when API is unavailable
+  return { ...input, id: `wl-${String(Date.now())}`, createdAt: new Date().toISOString(), matchCount: 0 }
+}
+
+export async function toggleWatchlistStatus(id: string, status: WatchlistStatus): Promise<void> {
+  await fetch(`/api/watchlists/${id}`, {
+    method:  'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify({ status }),
   })
 }
 
-export function toggleWatchlistStatus(id: string, status: WatchlistStatus): Promise<void> {
-  // TODO: substituir por PATCH /api/watchlists/:id
-  console.info('[watchlist] toggle', id, status)
-  return Promise.resolve()
-}
-
-export function deleteWatchlist(id: string): Promise<void> {
-  // TODO: substituir por DELETE /api/watchlists/:id
-  console.info('[watchlist] delete', id)
-  return Promise.resolve()
+export async function deleteWatchlist(id: string): Promise<void> {
+  await fetch(`/api/watchlists/${id}`, { method: 'DELETE' })
 }

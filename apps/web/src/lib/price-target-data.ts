@@ -105,8 +105,6 @@ export function getPriceTargets(): Promise<PriceTarget[]> {
   return Promise.resolve(MOCK_TARGETS)
 }
 
-export function deletePriceTarget(id: string): Promise<void> {
-  // TODO: substituir por DELETE /api/price-targets/:id
-  console.info('[price-target] delete', id)
-  return Promise.resolve()
+export async function deletePriceTarget(id: string): Promise<void> {
+  await fetch(`/api/price-targets/${id}`, { method: 'DELETE' })
 }
