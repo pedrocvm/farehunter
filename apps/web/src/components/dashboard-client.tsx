@@ -247,8 +247,9 @@ export function DashboardClient({ deals }: { deals: Deal[] }) {
       {/* Grid de cards ou estado vazio */}
       {filtered.length === 0 ? (
         <EmptyFiltered
-          hasFilters={isFiltered}
+          filters={filters}
           onClear={() => setFilters(EMPTY_FILTERS)}
+          onClearField={(field) => setFilters({ [field]: '' } as Partial<Filters>)}
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -273,69 +274,153 @@ export function DashboardClient({ deals }: { deals: Deal[] }) {
   )
 }
 
-type EmptyFilteredProps = {
-  hasFilters: boolean
-  onClear: () => void
+// --- Empty state inteligente ---
+
+type Suggestion = {
+  label: string   // descrição do problema
+  action: string  // texto do botão
+  field: keyof Filters
 }
 
-function EmptyFiltered({ hasFilters, onClear }: EmptyFilteredProps) {
+function buildSuggestions(filters: Filters): Suggestion[] {
+  const all: Suggestion[] = [
+    filters.maxPrice && {
+      label: `Preço máximo de R$ ${filters.maxPrice} pode ser muito restritivo.`,
+      action: 'Remover limite de preço',
+      field: 'maxPrice' as keyof Filters,
+    },
+    filters.minScore && {
+      label: `Score mínimo de ${filters.minScore} filtra muitas ofertas.`,
+      action: 'Reduzir score mínimo',
+      field: 'minScore' as keyof Filters,
+    },
+    filters.destination && {
+      label: `Destino fixo "${filters.destination}" limita os resultados.`,
+      action: 'Ver qualquer destino',
+      field: 'destination' as keyof Filters,
+    },
+    filters.origin && {
+      label: `Origem "${filters.origin}" pode não ter voos no momento.`,
+      action: 'Remover filtro de origem',
+      field: 'origin' as keyof Filters,
+    },
+    filters.status && {
+      label: `Status "${statusLabel(filters.status as DealStatus)}" reduz as opções.`,
+      action: 'Ver todos os status',
+      field: 'status' as keyof Filters,
+    },
+    filters.cabinClass && {
+      label: `Classe "${filters.cabinClass}" tem menos voos disponíveis.`,
+      action: 'Ver todas as classes',
+      field: 'cabinClass' as keyof Filters,
+    },
+  ].filter(Boolean) as Suggestion[]
+
+  return all.slice(0, 3)
+}
+
+function buildHeadline(filters: Filters): string {
+  const parts: string[] = []
+  if (filters.origin && filters.destination) {
+    parts.push(`${filters.origin} → ${filters.destination}`)
+  } else if (filters.origin) {
+    parts.push(`saindo de ${filters.origin}`)
+  } else if (filters.destination) {
+    parts.push(`para ${filters.destination}`)
+  }
+  if (filters.maxPrice) parts.push(`até R$ ${filters.maxPrice}`)
+  if (filters.minScore) parts.push(`score ≥ ${filters.minScore}`)
+  if (filters.cabinClass) parts.push(filters.cabinClass)
+
+  return parts.length > 0
+    ? `Nenhuma oferta ${parts.join(', ')}.`
+    : 'Nenhuma oferta com os filtros aplicados.'
+}
+
+type EmptyFilteredProps = {
+  filters: Filters
+  onClear: () => void
+  onClearField: (field: keyof Filters) => void
+}
+
+function EmptyFiltered({ filters, onClear, onClearField }: EmptyFilteredProps) {
+  const hasFilters = Object.values(filters).some(Boolean)
+  const suggestions = buildSuggestions(filters)
+
+  if (!hasFilters) {
+    return (
+      <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-16 text-center">
+        <svg className="mb-4 h-10 w-10 text-muted-foreground/40" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="2" />
+          <path d="M12 2a10 10 0 0 1 10 10" />
+          <path d="M12 6a6 6 0 0 1 6 6" />
+        </svg>
+        <p className="text-base font-medium">Nenhuma oferta disponível</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Volte mais tarde — o radar continua varrendo.
+        </p>
+      </div>
+    )
+  }
+
   return (
-    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-16 text-center">
-      {hasFilters ? (
-        <>
-          {/* Ícone: lupa com X — indica busca sem resultado */}
-          <svg
-            className="mb-4 h-10 w-10 text-muted-foreground/40"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="m16.5 16.5 4 4" />
-            <path d="m8.5 8.5 5 5m0-5-5 5" />
-          </svg>
-          <p className="text-base font-medium">
-            Nenhuma oferta encontrada com esses filtros.
+    <div className="rounded-lg border border-dashed border-border px-6 py-10">
+      <div className="mx-auto max-w-md space-y-6 text-center">
+        {/* Ícone */}
+        <svg className="mx-auto h-10 w-10 text-muted-foreground/40" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m16.5 16.5 4 4" />
+          <path d="m8.5 8.5 5 5m0-5-5 5" />
+        </svg>
+
+        {/* Título contextual */}
+        <div className="space-y-1">
+          <p className="text-base font-semibold">{buildHeadline(filters)}</p>
+          <p className="text-sm text-muted-foreground">
+            Tente ajustar um dos filtros abaixo para ampliar os resultados.
           </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Tente ampliar os critérios de busca.
-          </p>
-          {/* Atalho para limpar sem precisar rolar até o painel */}
+        </div>
+
+        {/* Sugestões contextuais */}
+        {suggestions.length > 0 && (
+          <ul className="space-y-2 text-left">
+            {suggestions.map((s) => (
+              <li
+                key={s.field}
+                className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3"
+              >
+                <span className="text-sm text-muted-foreground">{s.label}</span>
+                <button
+                  type="button"
+                  onClick={() => onClearField(s.field)}
+                  className="shrink-0 rounded-md border border-border px-3 py-1 text-xs font-medium hover:bg-muted transition-colors"
+                >
+                  {s.action}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {/* Ações principais */}
+        <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
           <button
             type="button"
             onClick={onClear}
-            className="mt-4 rounded-md border border-border px-4 py-1.5 text-sm font-medium hover:bg-muted transition-colors"
+            className="rounded-md bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
           >
-            Limpar filtros
+            Limpar todos os filtros
           </button>
-        </>
-      ) : (
-        <>
-          {/* Ícone: radar — indica ausência de dados, não erro */}
-          <svg
-            className="mb-4 h-10 w-10 text-muted-foreground/40"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
+          <a
+            href="/search?mode=flexible"
+            className="rounded-md border border-border px-5 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
           >
-            <circle cx="12" cy="12" r="2" />
-            <path d="M12 2a10 10 0 0 1 10 10" />
-            <path d="M12 6a6 6 0 0 1 6 6" />
-          </svg>
-          <p className="text-base font-medium">Nenhuma oferta disponível</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Volte mais tarde — o radar continua varrendo.
-          </p>
-        </>
-      )}
+            Tentar busca flexível →
+          </a>
+        </div>
+      </div>
     </div>
   )
 }
