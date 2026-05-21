@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { validateSearch, type SearchMode, type SearchParams } from '@/lib/search-schema'
 import { useUrlState } from '@/hooks/use-url-state'
+import { AirportCombobox } from '@/components/airport-combobox'
 
 // --- FormState usa apenas strings para compatibilidade com useUrlState.
 //     oneWay é '' (false) ou 'true' — convertido para boolean antes da validação.
@@ -161,44 +162,23 @@ export function AdvancedSearchForm({ onSearch }: Props) {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 
           {/* Origem */}
-          <FieldWrap>
-            <Label>Origem *</Label>
-            <input
-              type="text"
-              value={form.origin}
-              onChange={(e) => setField('origin', e.target.value.toUpperCase())}
-              placeholder="Ex: GRU"
-              maxLength={3}
-              autoComplete="off"
-              className={cn(inputCls, 'uppercase tracking-widest', errors["origin"] && 'border-red-400 focus:ring-red-400')}
-            />
-            <ErrorMsg msg={errors["origin"]} />
-          </FieldWrap>
+          <AirportCombobox
+            value={form.origin}
+            onChange={(code) => setField('origin', code)}
+            label="Origem"
+            required
+            error={errors["origin"]}
+          />
 
           {/* Destino */}
-          <FieldWrap>
-            <Label>
-              Destino
-              {isAnywhere
-                ? <span className="ml-1 text-muted-foreground">(opcional)</span>
-                : <span className="text-red-500"> *</span>}
-            </Label>
-            <input
-              type="text"
-              value={form.destination}
-              onChange={(e) => setField('destination', e.target.value.toUpperCase())}
-              placeholder={isAnywhere ? 'Qualquer destino' : 'Ex: LIS'}
-              maxLength={3}
-              autoComplete="off"
-              className={cn(
-                inputCls,
-                'uppercase tracking-widest',
-                errors["destination"] && 'border-red-400 focus:ring-red-400',
-                isAnywhere && !form.destination && 'placeholder:italic',
-              )}
-            />
-            <ErrorMsg msg={errors["destination"]} />
-          </FieldWrap>
+          <AirportCombobox
+            value={form.destination}
+            onChange={(code) => setField('destination', code)}
+            label={isAnywhere ? 'Destino (opcional)' : 'Destino'}
+            required={!isAnywhere}
+            placeholder={isAnywhere ? 'Qualquer destino (opcional)' : 'Cidade, aeroporto ou código (ex: LIS)'}
+            error={errors["destination"]}
+          />
 
           {/* Datas: Exato + Anywhere */}
           {isExactOrAnywhere && (
