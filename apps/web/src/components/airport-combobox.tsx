@@ -41,8 +41,11 @@ export interface AirportComboboxProps {
   onChange: (iataCode: string) => void
   /** Optional callback that also exposes the full AirportOption. */
   onSelect?: (airport: AirportOption | null) => void
-  /** Field label shown above the input. */
+  /** Field label — shown visually above the input unless hideLabel is true. */
   label:    string
+  /** When true, the label is rendered as sr-only (accessible but not visible).
+   *  Use this when the surrounding context already provides a visible label. */
+  hideLabel?: boolean
   placeholder?: string
   required?: boolean
   /** Error message shown below the input. */
@@ -64,6 +67,7 @@ export function AirportCombobox({
   onChange,
   onSelect,
   label,
+  hideLabel = false,
   placeholder = 'Cidade, aeroporto ou código (ex: LIS)',
   required  = false,
   error,
@@ -315,7 +319,7 @@ export function AirportCombobox({
       {/* ── Label ──────────────────────────────────────────────────────────── */}
       <label
         htmlFor={inputId}
-        className="mb-1 block text-xs font-medium text-muted-foreground"
+        className={hideLabel ? 'sr-only' : 'mb-1 block text-xs font-medium text-muted-foreground'}
       >
         {label}
         {required && <span className="ml-0.5 text-red-500" aria-hidden>*</span>}

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
+import { AirportCombobox } from '@/components/airport-combobox'
 
 type Settings = {
   defaultAirport: string
@@ -133,15 +134,14 @@ export function SettingsForm() {
       <FieldGroup title="Preferências de busca">
         <Field
           label="Aeroporto padrão"
-          description="Código IATA do aeroporto de origem preferido (ex: GRU, CGH)."
+          description="Aeroporto de origem preferido para buscas e alertas."
         >
-          <input
-            type="text"
+          <AirportCombobox
             value={settings.defaultAirport}
-            onChange={(e) => set('defaultAirport', e.target.value.toUpperCase())}
-            placeholder="Ex: GRU"
-            maxLength={3}
-            className={cn(inputCls, 'uppercase tracking-widest')}
+            onChange={(code) => set('defaultAirport', code)}
+            label="Aeroporto padrão"
+            hideLabel
+            placeholder="Cidade ou código (ex: GRU)"
           />
         </Field>
 

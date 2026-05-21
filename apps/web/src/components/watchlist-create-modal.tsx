@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { CreateWatchlistInput } from '@/lib/watchlist-data'
+import { AirportCombobox } from '@/components/airport-combobox'
 
 type Props = {
   onClose: () => void
@@ -138,37 +139,22 @@ export function WatchlistCreateModal({ onClose, onCreate }: Props) {
           </div>
 
           {/* Rota */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1">
-              <label className="text-sm font-medium">
-                Origem <span className="text-destructive">*</span>
-              </label>
-              <input
-                type="text"
-                placeholder="GRU"
-                maxLength={3}
-                value={fields.origin}
-                onChange={(e) => set('origin', e.target.value.toUpperCase())}
-                className={cn(inputBase, errors.origin ? 'border-destructive' : 'border-border')}
-                aria-invalid={!!errors.origin}
-              />
-              {errors.origin && <p className="text-xs text-destructive" role="alert">{errors.origin}</p>}
-            </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <AirportCombobox
+              value={fields.origin}
+              onChange={(code) => set('origin', code)}
+              label="Origem"
+              required
+              error={errors.origin}
+            />
 
-            <div className="flex flex-col gap-1">
-              <label className="text-sm font-medium">
-                Destino <span className="text-destructive">*</span>
-              </label>
-              <input
-                type="text"
-                placeholder="LIS"
-                value={fields.destination}
-                onChange={(e) => set('destination', e.target.value.toUpperCase())}
-                className={cn(inputBase, errors.destination ? 'border-destructive' : 'border-border')}
-                aria-invalid={!!errors.destination}
-              />
-              {errors.destination && <p className="text-xs text-destructive" role="alert">{errors.destination}</p>}
-            </div>
+            <AirportCombobox
+              value={fields.destination}
+              onChange={(code) => set('destination', code)}
+              label="Destino"
+              required
+              error={errors.destination}
+            />
           </div>
 
           {/* Preferências */}

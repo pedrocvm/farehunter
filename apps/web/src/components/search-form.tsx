@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
+import { AirportCombobox } from '@/components/airport-combobox'
 
 // Tipos internos do formulário — sem relação com Deal/Flight do backend ainda.
 // Quando a API estiver pronta, SearchParams de packages/adapters/src/types.ts
@@ -218,29 +219,21 @@ export function SearchForm() {
             Rota
           </h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Origem" required error={errors.origin}>
-              <input
-                type="text"
-                placeholder="GRU"
-                maxLength={3}
-                value={fields.origin}
-                onChange={(e) => set('origin', e.target.value.toUpperCase())}
-                className={cn(inputBase, errors.origin ? inputError : inputValid)}
-                aria-invalid={!!errors.origin}
-              />
-            </Field>
+            <AirportCombobox
+              value={fields.origin}
+              onChange={(code) => set('origin', code)}
+              label="Origem"
+              required
+              error={errors.origin}
+            />
 
-            <Field label="Destino" required error={errors.destination}>
-              <input
-                type="text"
-                placeholder="LIS"
-                maxLength={3}
-                value={fields.destination}
-                onChange={(e) => set('destination', e.target.value.toUpperCase())}
-                className={cn(inputBase, errors.destination ? inputError : inputValid)}
-                aria-invalid={!!errors.destination}
-              />
-            </Field>
+            <AirportCombobox
+              value={fields.destination}
+              onChange={(code) => set('destination', code)}
+              label="Destino"
+              required
+              error={errors.destination}
+            />
           </div>
         </div>
 
