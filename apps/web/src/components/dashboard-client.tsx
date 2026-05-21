@@ -5,6 +5,7 @@ import type { Deal, DealStatus } from '@/lib/types'
 import { DealCard } from '@/components/deal-card'
 import { DealModal } from '@/components/deal-modal'
 import { statusLabel } from '@/components/deal-status-badge'
+import { AirportCombobox } from '@/components/airport-combobox'
 import { cn } from '@/lib/utils'
 import { useUrlState } from '@/hooks/use-url-state'
 
@@ -70,12 +71,7 @@ export function DashboardClient({ deals }: { deals: Deal[] }) {
   // Painel de filtros: fechado por padrão no mobile, aberto no desktop via CSS
   const [filtersExpanded, setFiltersExpanded] = useState(false)
 
-  // Opcoes dinamicas derivadas dos dados reais
-  const origins = useMemo(() => unique(deals.map((d) => d.origin)).sort(), [deals])
-  const destinations = useMemo(
-    () => unique(deals.map((d) => d.destination)).sort(),
-    [deals],
-  )
+  // Opções dinâmicas para os selects de classe (derivadas dos dados reais)
   const cabinClasses = useMemo(
     () => unique(deals.map((d) => d.cabinClass).filter(Boolean) as string[]).sort(),
     [deals],
@@ -157,31 +153,19 @@ export function DashboardClient({ deals }: { deals: Deal[] }) {
           )}
         >
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <FilterField label="Origem">
-            <select
-              value={filters.origin}
-              onChange={(e) => set('origin', e.target.value)}
-              className={selectCls}
-            >
-              <option value="">Todas</option>
-              {origins.map((o) => (
-                <option key={o} value={o}>{o}</option>
-              ))}
-            </select>
-          </FilterField>
+          <AirportCombobox
+            value={filters.origin}
+            onChange={(code) => set('origin', code)}
+            label="Origem"
+            placeholder="Todas"
+          />
 
-          <FilterField label="Destino">
-            <select
-              value={filters.destination}
-              onChange={(e) => set('destination', e.target.value)}
-              className={selectCls}
-            >
-              <option value="">Todos</option>
-              {destinations.map((d) => (
-                <option key={d} value={d}>{d}</option>
-              ))}
-            </select>
-          </FilterField>
+          <AirportCombobox
+            value={filters.destination}
+            onChange={(code) => set('destination', code)}
+            label="Destino"
+            placeholder="Todos"
+          />
 
           <FilterField label="Classe">
             <select
