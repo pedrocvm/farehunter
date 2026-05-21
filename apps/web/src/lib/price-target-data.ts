@@ -108,3 +108,39 @@ export function getPriceTargets(): Promise<PriceTarget[]> {
 export async function deletePriceTarget(id: string): Promise<void> {
   await fetch(`/api/price-targets/${id}`, { method: 'DELETE' })
 }
+
+export async function createPriceTarget(input: {
+  origin:      string
+  destination: string
+  targetPrice: number
+  currency:    string
+  cabinClass?: string
+}): Promise<PriceTarget> {
+  const res = await fetch('/api/price-targets', {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify({
+      origin:      input.origin,
+      destination: input.destination,
+      targetPrice: input.targetPrice,
+      currency:    input.currency,
+      ...(input.cabinClass && { cabinClass: input.cabinClass }),
+    }),
+  })
+
+  if (res.ok) {
+    const json = await res.json() as { data: PriceTarget }
+    return json.data
+  }
+
+  // Optimistic fallback when API is unavailable
+  return {
+    id:          `pt-${String(Date.now())}`,
+    origin:      input.origin,
+    destination: input.destination,
+    targetPrice: input.targetPrice,
+    currency:    input.currency,
+    cabinClass:  input.cabinClass,
+    createdAt:   new Date().toISOString(),
+  }
+}

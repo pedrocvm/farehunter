@@ -1,28 +1,69 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { AirportCombobox } from '@/components/airport-combobox'
 import { useCurrency } from '@/contexts/currency-context'
 import { SUPPORTED_CURRENCIES, type SupportedCurrency } from '@/lib/currency'
 
+// ─── Types ────────────────────────────────────────────────────────────────────
+
 type Settings = {
-  defaultAirport: string
-  baggagePreference: string
+  /** Ordered list of preferred origin airports (IATA codes). First is primary. */
+  preferredAirports:         string[]
+  baggagePreference:         string
   acceptAlternativeAirports: boolean
-  minAlertScore: number
-  localAiEnabled: boolean
-  telegramEnabled: boolean
+  minAlertScore:             number
+  localAiEnabled:            boolean
+  telegramEnabled:           boolean
 }
 
+const MAX_AIRPORTS = 5
+
 const DEFAULTS: Settings = {
-  defaultAirport: '',
-  baggagePreference: 'any',
+  preferredAirports:         [],
+  baggagePreference:         'any',
   acceptAlternativeAirports: true,
-  minAlertScore: 75,
-  localAiEnabled: false,
-  telegramEnabled: false,
+  minAlertScore:             75,
+  localAiEnabled:            false,
+  telegramEnabled:           false,
 }
+
+export const STORAGE_KEY = 'fh_settings'
+
+// ─── Persistence ──────────────────────────────────────────────────────────────
+
+export function loadSettings(): Settings {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return DEFAULTS
+    const parsed = JSON.parse(raw) as Partial<Settings> & { defaultAirport?: string }
+
+    // Migrate old single-airport field → array
+    if (parsed.defaultAirport && !parsed.preferredAirports?.length) {
+      parsed.preferredAirports = [parsed.defaultAirport]
+    }
+
+    return { ...DEFAULTS, ...parsed }
+  } catch {
+    return DEFAULTS
+  }
+}
+
+function saveSettings(s: Settings): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(s))
+  } catch {
+    // storage quota or SSR — silently ignore
+  }
+}
+
+// ─── Shared field styles ──────────────────────────────────────────────────────
+
+const inputCls =
+  'w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50'
+
+const selectCls = inputCls
 
 const CURRENCY_LABELS: Record<SupportedCurrency, string> = {
   BRL: 'BRL — Real brasileiro',
@@ -31,12 +72,7 @@ const CURRENCY_LABELS: Record<SupportedCurrency, string> = {
   GBP: 'GBP — Libra esterlina',
 }
 
-const inputCls =
-  'w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50'
-
-const selectCls = inputCls
-
-// --- Componentes de layout de campo ---
+// ─── Layout components ────────────────────────────────────────────────────────
 
 function FieldGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -54,34 +90,31 @@ function Field({
   description,
   children,
 }: {
-  label: string
+  label:        string
   description?: string
-  children: React.ReactNode
+  children:     React.ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">{label}</p>
-        {description && (
-          <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
-        )}
+        {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
       </div>
-      <div className="sm:w-56 shrink-0">{children}</div>
+      <div className="sm:w-72 shrink-0">{children}</div>
     </div>
   )
 }
 
-// Toggle acessível (checkbox estilizado)
 function Toggle({
   checked,
   onChange,
   disabled,
   label,
 }: {
-  checked: boolean
+  checked:  boolean
   onChange: (v: boolean) => void
   disabled?: boolean
-  label: string
+  label:    string
 }) {
   return (
     <button
@@ -107,7 +140,6 @@ function Toggle({
   )
 }
 
-// Badge "Em breve" para features futuras
 function ComingSoon() {
   return (
     <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
@@ -116,12 +148,149 @@ function ComingSoon() {
   )
 }
 
-// --- Componente principal ---
+// ─── Multi-airport field ──────────────────────────────────────────────────────
+
+/**
+ * Manages an ordered list of up to MAX_AIRPORTS origin airports.
+ * The first slot is required; the rest are optional and removable.
+ * Internally, `slots` is the list of IATA codes currently in the UI
+ * (may contain "" for a freshly-added empty slot).
+ */
+function PreferredAirportsField({
+  airports,
+  onChange,
+}: {
+  airports: string[]
+  onChange: (airports: string[]) => void
+}) {
+  // slots = currently rendered rows; can include one trailing "" for a new picker
+  const [slots, setSlots] = useState<string[]>(
+    airports.length > 0 ? airports : [''],
+  )
+
+  // Guard: once the user has interacted (added/removed/typed), stop syncing
+  // from the parent prop so that an in-progress empty slot is never reset.
+  const hasInteracted = useRef(false)
+
+  // Sync when parent changes (e.g. loaded from localStorage on first hydration),
+  // but ONLY before the user has touched the field.
+  useEffect(() => {
+    if (hasInteracted.current) return
+    setSlots(airports.length > 0 ? airports : [''])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [airports.join(',')])
+
+  function updateSlot(idx: number, code: string) {
+    hasInteracted.current = true
+    const next = slots.map((s, i) => (i === idx ? code : s))
+    setSlots(next)
+    onChange(next.filter(Boolean))
+  }
+
+  function removeSlot(idx: number) {
+    hasInteracted.current = true
+    const next = slots.filter((_, i) => i !== idx)
+    setSlots(next.length > 0 ? next : [''])
+    onChange(next.filter(Boolean))
+  }
+
+  function addSlot() {
+    if (slots.filter(Boolean).length >= MAX_AIRPORTS) return
+    hasInteracted.current = true
+    setSlots((prev) => [...prev, ''])
+  }
+
+  const filledCount = slots.filter(Boolean).length
+  const canAdd      = filledCount < MAX_AIRPORTS
+
+  return (
+    <div className="space-y-2">
+      {slots.map((code, idx) => {
+        const isFirst   = idx === 0
+        const label     = isFirst ? 'Aeroporto principal' : `Aeroporto ${idx + 1}`
+        const placeholder = isFirst
+          ? 'Origem principal (obrigatória)'
+          : 'Origem adicional (opcional)'
+
+        return (
+          <div key={idx} className="flex items-center gap-2">
+            {/* Order badge */}
+            <span
+              className={cn(
+                'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold',
+                isFirst
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted text-muted-foreground',
+              )}
+            >
+              {idx + 1}
+            </span>
+
+            <div className="flex-1">
+              <AirportCombobox
+                value={code}
+                onChange={(c) => updateSlot(idx, c)}
+                label={label}
+                hideLabel
+                placeholder={placeholder}
+                required={isFirst}
+              />
+            </div>
+
+            {/* Remove button — not shown on first slot */}
+            {!isFirst && (
+              <button
+                type="button"
+                aria-label={`Remover ${label}`}
+                onClick={() => removeSlot(idx)}
+                className="rounded p-1 text-muted-foreground transition-colors hover:text-destructive focus:outline-none focus:ring-2 focus:ring-ring"
+              >
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+                  <path
+                    d="M1.5 1.5l11 11M12.5 1.5l-11 11"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+            )}
+          </div>
+        )
+      })}
+
+      {canAdd && (
+        <button
+          type="button"
+          onClick={addSlot}
+          className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+            <path
+              d="M7 1v12M1 7h12"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </svg>
+          Adicionar aeroporto ({filledCount}/{MAX_AIRPORTS})
+        </button>
+      )}
+    </div>
+  )
+}
+
+// ─── Main component ───────────────────────────────────────────────────────────
 
 export function SettingsForm() {
   const { currency, setCurrency } = useCurrency()
-  const [settings, setSettings] = useState<Settings>(DEFAULTS)
-  const [saved, setSaved] = useState(false)
+  const [settings, setSettings]   = useState<Settings>(DEFAULTS)
+  const [saved, setSaved]         = useState(false)
+
+  // Hydrate from localStorage after first render (avoids SSR mismatch)
+  useEffect(() => {
+    setSettings(loadSettings())
+  }, [])
 
   function set<K extends keyof Settings>(key: K, value: Settings[K]) {
     setSaved(false)
@@ -130,7 +299,7 @@ export function SettingsForm() {
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault()
-    // currency is already persisted reactively via setCurrency — nothing extra needed
+    saveSettings(settings)
     setSaved(true)
     setTimeout(() => setSaved(false), 3000)
   }
@@ -140,16 +309,14 @@ export function SettingsForm() {
 
       {/* Preferências de busca */}
       <FieldGroup title="Preferências de busca">
+
         <Field
-          label="Aeroporto padrão"
-          description="Aeroporto de origem preferido para buscas e alertas."
+          label="Aeroportos de origem"
+          description={`Suas origens para buscas e alertas, em ordem de prioridade. Primeiro é obrigatório; até ${MAX_AIRPORTS} no total.`}
         >
-          <AirportCombobox
-            value={settings.defaultAirport}
-            onChange={(code) => set('defaultAirport', code)}
-            label="Aeroporto padrão"
-            hideLabel
-            placeholder="Cidade ou código (ex: GRU)"
+          <PreferredAirportsField
+            airports={settings.preferredAirports}
+            onChange={(airports) => set('preferredAirports', airports)}
           />
         </Field>
 
@@ -220,49 +387,28 @@ export function SettingsForm() {
         </Field>
       </FieldGroup>
 
-      {/* Integrações futuras */}
+      {/* Integrações */}
       <FieldGroup title="Integrações">
-        <Field
-          label="IA local"
-          description="Usar modelo de IA no dispositivo para scoring personalizado."
-        >
+        <Field label="IA local" description="Usar modelo de IA no dispositivo para scoring personalizado.">
           <div className="flex items-center gap-3">
-            <Toggle
-              checked={settings.localAiEnabled}
-              onChange={(v) => set('localAiEnabled', v)}
-              disabled
-              label="Ativar IA local"
-            />
+            <Toggle checked={settings.localAiEnabled} onChange={(v) => set('localAiEnabled', v)} disabled label="Ativar IA local" />
             <ComingSoon />
           </div>
         </Field>
-
-        <Field
-          label="Notificações via Telegram"
-          description="Receber alertas de ofertas diretamente no Telegram."
-        >
+        <Field label="Notificações via Telegram" description="Receber alertas de ofertas diretamente no Telegram.">
           <div className="flex items-center gap-3">
-            <Toggle
-              checked={settings.telegramEnabled}
-              onChange={(v) => set('telegramEnabled', v)}
-              disabled
-              label="Ativar Telegram"
-            />
+            <Toggle checked={settings.telegramEnabled} onChange={(v) => set('telegramEnabled', v)} disabled label="Ativar Telegram" />
             <ComingSoon />
           </div>
         </Field>
       </FieldGroup>
 
-      {/* Rodapé */}
+      {/* Footer */}
       <div className="flex items-center justify-end gap-3">
-        {saved && (
-          <p className="text-sm text-emerald-600 font-medium">
-            Configurações salvas!
-          </p>
-        )}
+        {saved && <p className="text-sm font-medium text-emerald-600">Configurações salvas!</p>}
         <button
           type="submit"
-          className="rounded-md bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+          className="rounded-md bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
         >
           Salvar configurações
         </button>

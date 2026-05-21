@@ -32,7 +32,6 @@ function StopsLabel({ stops }: { stops: number }) {
 }
 
 // --- Badge de qualidade ---
-// Baseado em opportunityScore; ausente quando nao ha score suficiente.
 function QualityBadge({ score }: { score?: number }) {
   if (score == null) return null
   if (score >= 90)
@@ -50,7 +49,7 @@ function QualityBadge({ score }: { score?: number }) {
   return null
 }
 
-// Badge de alerta para status nao-nominais — nao mostra para ACTIVE/REVALIDATED.
+// Badge de alerta para status não-nominais
 function AlertBadge({ status, confidenceScore }: { status?: DealStatus; confidenceScore?: number }) {
   if (status === 'EXPIRED')
     return (
@@ -70,6 +69,12 @@ function AlertBadge({ status, confidenceScore }: { status?: DealStatus; confiden
         baixa confiança
       </span>
     )
+  if (status === 'UNVERIFIED')
+    return (
+      <span className="shrink-0 rounded-full bg-blue-100 px-2.5 py-1 text-xs font-medium text-blue-700">
+        preço indicativo
+      </span>
+    )
   return null
 }
 
@@ -77,12 +82,12 @@ function AlertBadge({ status, confidenceScore }: { status?: DealStatus; confiden
 
 type DealCardProps = {
   deal: Deal
-  // onClick opcional: quando fornecido, intercepta o clique e abre o modal
-  // ao invés de navegar para a página /deals/[id].
   onClick?: (e: React.MouseEvent) => void
+  /** Quando true, o card recebe destaque visual de "abaixo da meta de preço" */
+  highlighted?: boolean
 }
 
-export function DealCard({ deal, onClick }: DealCardProps) {
+export function DealCard({ deal, onClick, highlighted = false }: DealCardProps) {
   const { formatPrice } = useCurrency()
   const duration = formatDuration(deal.duration)
   const hasScores =
@@ -98,13 +103,30 @@ export function DealCard({ deal, onClick }: DealCardProps) {
     >
       <article
         className={cn(
-          'flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-sm',
-          'transition-all group-hover:border-foreground/25 group-hover:shadow-md',
+          'relative flex h-full flex-col gap-3 rounded-lg border bg-card p-5 shadow-sm',
+          'transition-all group-hover:shadow-md',
+          // estado padrão
+          !highlighted && 'border-border group-hover:border-foreground/25',
+          // estado destacado — borda verde suave + glow
+          highlighted && [
+            'border-emerald-400/70',
+            'shadow-[0_0_0_1px_theme(colors.emerald.200),0_4px_12px_theme(colors.emerald.100)]',
+            'group-hover:border-emerald-500 group-hover:shadow-[0_0_0_1px_theme(colors.emerald.300),0_6px_20px_theme(colors.emerald.150)]',
+          ],
           deal.status === 'EXPIRED' && 'opacity-60',
         )}
       >
-        {/* Cabecalho: rota + badges */}
-        <header className="flex items-start justify-between gap-3">
+        {/* Chip "Abaixo da meta" — visível só no estado destacado */}
+        {highlighted && (
+          <div className="absolute -top-3 left-4">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm">
+              🎯 Abaixo da sua meta
+            </span>
+          </div>
+        )}
+
+        {/* Cabeçalho: rota + badges */}
+        <header className={cn('flex items-start justify-between gap-3', highlighted && 'mt-1')}>
           {/* Rota com destaque */}
           <div className="flex items-center gap-2">
             <div className="flex flex-col leading-tight">
@@ -133,9 +155,14 @@ export function DealCard({ deal, onClick }: DealCardProps) {
           </div>
         </header>
 
-        {/* Preco: hierarquia visual principal */}
+        {/* Preço: hierarquia visual principal */}
         <div className="flex items-baseline gap-1.5">
-          <span className="text-3xl font-extrabold tracking-tight">
+          <span
+            className={cn(
+              'text-3xl font-extrabold tracking-tight',
+              highlighted && 'text-emerald-700',
+            )}
+          >
             {formatPrice(deal.price, deal.currency)}
           </span>
           {deal.cabinClass && (
@@ -145,7 +172,7 @@ export function DealCard({ deal, onClick }: DealCardProps) {
           )}
         </div>
 
-        {/* Linha secundaria: companhia + escalas + duracao */}
+        {/* Linha secundária: companhia + escalas + duração */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
           <span className="font-medium text-foreground">{deal.airline}</span>
           <span aria-hidden="true">·</span>
@@ -175,7 +202,7 @@ export function DealCard({ deal, onClick }: DealCardProps) {
           )}
         </div>
 
-        {/* Scores — so aparecem se ao menos um existir */}
+        {/* Scores — só aparecem se ao menos um existir */}
         {hasScores && (
           <div className="mt-auto flex flex-wrap gap-1.5 border-t border-border pt-3">
             {deal.opportunityScore != null && (
@@ -186,6 +213,34 @@ export function DealCard({ deal, onClick }: DealCardProps) {
             )}
             {deal.personalFitScore != null && (
               <ScoreBadge label="Fit" score={deal.personalFitScore} />
+            )}
+          </div>
+        )}
+
+        {/* CTA — ver preço real no Aviasales */}
+        {deal.bookingUrl && (
+          <div className="mt-auto border-t border-border pt-3">
+            <a
+              href={deal.bookingUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className={cn(
+                'flex w-full items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition-colors',
+                highlighted
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                  : 'bg-primary text-primary-foreground hover:bg-primary/90',
+              )}
+            >
+              Ver preço e comprar
+              <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
+                <path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </a>
+            {deal.status === 'UNVERIFIED' && (
+              <p className="mt-1.5 text-center text-[11px] text-muted-foreground">
+                Preço indicativo — confirme no site parceiro
+              </p>
             )}
           </div>
         )}

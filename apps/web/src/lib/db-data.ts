@@ -18,13 +18,14 @@ import type { Deal } from '@/lib/types'
 // ─── Filter contract ──────────────────────────────────────────────────────────
 
 export type DealFilters = {
-  origin?:      string      // IATA code, exact match
-  destination?: string      // IATA code, exact match
-  maxPrice?:    number      // inclusive upper bound
-  status?:      FareStatus  // enum exact match
-  minScore?:    number      // opportunityScore >= minScore
-  limit?:       number      // default 50, max 100
-  offset?:      number      // default 0
+  origin?:       string      // IATA code, exact match
+  origins?:      string[]    // multiple origins (OR)
+  destination?:  string      // IATA code, exact match
+  maxPrice?:     number      // inclusive upper bound
+  status?:       FareStatus  // enum exact match
+  minScore?:     number      // opportunityScore >= minScore
+  limit?:        number      // default 500
+  offset?:       number      // default 0
 }
 
 export type DealsPage = {
@@ -42,7 +43,13 @@ const INCLUDE = { route: true, airline: true } as const
 
 function buildWhere(filters: DealFilters): Prisma.FareResultWhereInput {
   const routeWhere: Prisma.RouteWhereInput = {}
-  if (filters.origin)      routeWhere.originCode      = filters.origin
+
+  if (filters.origins && filters.origins.length > 0) {
+    routeWhere.originCode = { in: filters.origins }
+  } else if (filters.origin) {
+    routeWhere.originCode = filters.origin
+  }
+
   if (filters.destination) routeWhere.destinationCode = filters.destination
 
   return {
@@ -60,15 +67,20 @@ function buildWhere(filters: DealFilters): Prisma.FareResultWhereInput {
  * Results are ordered by opportunityScore desc, then price asc.
  */
 export async function getDealsFromDb(filters: DealFilters = {}): Promise<DealsPage> {
-  const limit  = Math.min(filters.limit  ?? 50, 100)
+  const limit  = filters.limit  ?? 10_000   // high default — client handles pagination
   const offset = filters.offset ?? 0
   const where  = buildWhere(filters)
 
+  // Prefer scored deals first; within same score tier order by price.
+  // nulls: 'last' ensures unscored fares don't crowd out scored ones.
   const [fares, total] = await prisma.$transaction([
     prisma.fareResult.findMany({
       where,
       include: INCLUDE,
-      orderBy: [{ opportunityScore: 'desc' }, { price: 'asc' }],
+      orderBy: [
+        { opportunityScore: { sort: 'desc', nulls: 'last' } },
+        { price: 'asc' },
+      ],
       take:   limit,
       skip:   offset,
     }),

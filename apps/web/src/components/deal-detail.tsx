@@ -114,14 +114,37 @@ export function DealDetail({ deal }: { deal: Deal }) {
           {deal.status && <DealStatusBadge status={deal.status} />}
         </div>
 
-        <div className="text-4xl font-extrabold tracking-tight">
-          {formatPrice(deal.price, deal.currency ?? 'USD')}
+        <div className="flex flex-wrap items-end gap-4">
+          <div>
+            <div className="text-4xl font-extrabold tracking-tight">
+              {formatPrice(deal.price, deal.currency ?? 'USD')}
+            </div>
+            {deal.cabinClass && (
+              <span className="mt-1 inline-block rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                {deal.cabinClass}
+              </span>
+            )}
+          </div>
+
+          {deal.bookingUrl && (
+            <a
+              href={deal.bookingUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              Ver preço e comprar
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+                <path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </a>
+          )}
         </div>
 
-        {deal.cabinClass && (
-          <span className="mt-2 inline-block rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-            {deal.cabinClass}
-          </span>
+        {deal.bookingUrl && deal.status === 'UNVERIFIED' && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            ⚠ Preço indicativo. Clique em "Ver preço e comprar" para confirmar o valor atual no site parceiro.
+          </p>
         )}
       </div>
 

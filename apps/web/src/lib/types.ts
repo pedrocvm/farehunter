@@ -13,10 +13,12 @@ export type DealStatus =
 
 export type Deal = {
   id: string
-  origin: string         // IATA code e.g. "GRU"
-  destination: string    // IATA code e.g. "MIA"
-  originCity?: string    // human-readable city name e.g. "São Paulo"
+  origin: string              // IATA code e.g. "GRU"
+  destination: string         // IATA code e.g. "MIA"
+  originCity?: string         // human-readable city name e.g. "São Paulo"
   destinationCity?: string
+  originCountryCode?: string      // ISO 3166-1 alpha-2 e.g. "PT"
+  destinationCountryCode?: string
   airline: string
   price: number
   currency: string
@@ -31,4 +33,6 @@ export type Deal = {
   status?: DealStatus
   cabinClass?: string
   baggage?: string
+  /** Affiliate booking URL — opens Aviasales/TP with the exact route + date pre-filled. */
+  bookingUrl?: string
 }

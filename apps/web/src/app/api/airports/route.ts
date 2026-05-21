@@ -30,7 +30,7 @@ import { searchAirports } from '@/lib/airport-data'
 
 const querySchema = z.object({
   q:     z.string().trim().min(2, 'O campo q deve ter pelo menos 2 caracteres.').max(50),
-  limit: z.coerce.number().int().min(1).max(15).default(8),
+  limit: z.coerce.number().int().min(1).max(20).default(12),
 })
 
 export async function GET(request: Request) {

@@ -12,17 +12,57 @@ import type { Deal } from '@/lib/types'
 
 // Payload type returned by Prisma when route + airline are included.
 export type FareResultRow = FareResult & {
-  route: Route
+  route:   Route
   airline: Airline
 }
 
 // Map Prisma CabinClass enum values to human-readable display strings.
 const CABIN_CLASS_LABEL: Record<CabinClass, string> = {
-  ECONOMY: 'Economy',
+  ECONOMY:         'Economy',
   PREMIUM_ECONOMY: 'Premium Economy',
-  BUSINESS: 'Business',
-  FIRST: 'First',
+  BUSINESS:        'Business',
+  FIRST:           'First',
 }
+
+// ─── Booking URL ──────────────────────────────────────────────────────────────
+//
+// Generates an Aviasales deep-link with the Travelpayouts affiliate marker.
+// Format:  https://www.aviasales.com/search/{FROM}{DDMM}{TO}{PAX}
+//          Wrapped via tp.media redirect when TRAVELPAYOUTS_MARKER is set.
+//
+// The MARKER is read server-side only — it never reaches the client as an
+// env variable, but it IS embedded in the booking URL stored in the Deal
+// object (which is serialised into the RSC payload). The marker is an
+// affiliate identifier designed to appear in URLs; the real secret is the
+// API TOKEN which is never included here.
+
+const MARKER = process.env['TRAVELPAYOUTS_MARKER']
+
+function ddmm(d: Date): string {
+  const dd = String(d.getUTCDate()).padStart(2, '0')
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0')
+  return `${dd}${mm}`
+}
+
+function buildBookingUrl(
+  origin:      string,
+  destination: string,
+  departureAt: Date,
+  returnAt:    Date | null,
+): string {
+  // One-way: OPO1508REC1
+  // Round:   OPO1508REC1REC2208OPO1
+  let path = `${origin}${ddmm(departureAt)}${destination}1`
+  if (returnAt) path += `${destination}${ddmm(returnAt)}${origin}1`
+
+  const base = `https://www.aviasales.com/search/${path}`
+
+  if (!MARKER) return base
+
+  return `https://tp.media/r?marker=${MARKER}&p=4114&u=${encodeURIComponent(base)}`
+}
+
+// ─── Main mapper ──────────────────────────────────────────────────────────────
 
 /**
  * Converts a DB fare row to the Deal shape consumed by the frontend.
@@ -32,31 +72,46 @@ const CABIN_CLASS_LABEL: Record<CabinClass, string> = {
  * - CabinClass enum → human label
  * - includedBagKg → "N kg" string or undefined
  * - Score fields are only included when non-null (avoids sending `null` over the wire)
- * - airports (optional): when provided, originCity / destinationCity are resolved from it
+ * - airports (optional): when provided, originCity / destinationCity + country codes
+ *   are resolved from it in a single batch (no extra DB calls)
+ * - bookingUrl: always generated with the Aviasales deep-link format
  */
 export function fareResultToDeal(
-  fare: FareResultRow,
+  fare:     FareResultRow,
   airports?: Map<string, AirportOption>,
 ): Deal {
-  const originCity      = airports?.get(fare.route.originCode)?.city
-  const destinationCity = airports?.get(fare.route.destinationCode)?.city
+  const originAirport = airports?.get(fare.route.originCode)
+  const destAirport   = airports?.get(fare.route.destinationCode)
+
+  const originCity      = originAirport?.city
+  const destinationCity = destAirport?.city
+  const originCC        = originAirport?.countryCode
+  const destCC          = destAirport?.countryCode
 
   return {
-    id: fare.id,
-    origin: fare.route.originCode,
+    id:          fare.id,
+    origin:      fare.route.originCode,
     destination: fare.route.destinationCode,
     ...(originCity      && { originCity }),
     ...(destinationCity && { destinationCity }),
-    airline: fare.airline.name,
-    price: Number(fare.price),
-    currency: fare.currency,
+    ...(originCC        && { originCountryCode: originCC }),
+    ...(destCC          && { destinationCountryCode: destCC }),
+    airline:     fare.airline.name,
+    price:       Number(fare.price),
+    currency:    fare.currency,
     departureAt: fare.departureAt.toISOString(),
-    returnAt: fare.returnAt?.toISOString() ?? null,
-    stops: fare.stops,
-    duration: fare.durationMinutes ?? null,
-    status: fare.status,          // FareStatus and DealStatus share identical string values
-    cabinClass: CABIN_CLASS_LABEL[fare.cabinClass],
-    baggage: fare.includedBagKg != null ? `${fare.includedBagKg} kg` : undefined,
+    returnAt:    fare.returnAt?.toISOString() ?? null,
+    stops:       fare.stops,
+    duration:    fare.durationMinutes ?? null,
+    status:      fare.status,
+    cabinClass:  CABIN_CLASS_LABEL[fare.cabinClass],
+    baggage:     fare.includedBagKg != null ? `${fare.includedBagKg} kg` : undefined,
+    bookingUrl:  buildBookingUrl(
+      fare.route.originCode,
+      fare.route.destinationCode,
+      fare.departureAt,
+      fare.returnAt ?? null,
+    ),
     ...(fare.opportunityScore != null && { opportunityScore: fare.opportunityScore }),
     ...(fare.confidenceScore  != null && { confidenceScore:  fare.confidenceScore  }),
     ...(fare.personalFitScore != null && { personalFitScore: fare.personalFitScore }),

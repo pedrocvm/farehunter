@@ -1,14 +1,11 @@
 import { getPriceTargetsFromDb, getDemoUserId } from '@/lib/watchlist-db'
-import { getPriceTargets } from '@/lib/price-target-data'
 import { PriceTargetsClient } from '@/components/price-targets-client'
 
 export const dynamic = 'force-dynamic'
 
 export default async function PriceTargetsPage() {
-  const userId = process.env['DATABASE_URL'] ? await getDemoUserId() : null
-  const targets = userId
-    ? await getPriceTargetsFromDb(userId)
-    : await getPriceTargets() // mock fallback
+  const userId  = await getDemoUserId()
+  const targets = userId ? await getPriceTargetsFromDb(userId) : []
 
   return (
     <div className="space-y-6">

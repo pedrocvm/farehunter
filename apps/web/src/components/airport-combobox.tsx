@@ -4,18 +4,15 @@
  * AirportCombobox — reusable airport search field.
  *
  * Features:
- *  - Debounced search (300 ms) against /api/airports
+ *  - Debounced search (500 ms) against /api/airports
  *  - Minimum 2 characters before first request fires
  *  - Loading / empty / error states
  *  - Full keyboard navigation (↑↓ Enter Escape Tab)
  *  - ARIA combobox / listbox semantics
  *  - Clear button when an airport is selected
- *  - Resolves an IATA code (e.g. from URL state) to a full display label on mount
- *  - Works for both origin and destination fields
- *
- * Contract:
- *  - `value`    — current IATA code controlled by the parent form
- *  - `onChange` — called with the new IATA code string (or "" when cleared)
+ *  - Resolves an IATA code (e.g. from localStorage) to a full display label on mount
+ *  - Results grouped by country when 3+ share the same country
+ *  - Country flag emojis for quick visual recognition
  */
 
 import {
@@ -24,40 +21,125 @@ import {
   useRef,
   useCallback,
   useId,
+  useMemo,
   type KeyboardEvent,
   type ChangeEvent,
 } from 'react'
 import { cn } from '@/lib/utils'
 import type { AirportOption } from '@/lib/airport-types'
+import { COUNTRY_PT } from '@/lib/country-names'
+
+// ─── Country-filter value helpers ─────────────────────────────────────────────
+// A country-wide filter is encoded as "_country_BR" (underscore prefix + ISO CC).
+// This string is passed through `value`/`onChange` just like a normal IATA code.
+
+export const COUNTRY_PREFIX = '_country_'
+
+export function isCountryValue(v: string): boolean {
+  return v.startsWith(COUNTRY_PREFIX)
+}
+
+export function countryValueCC(v: string): string {
+  return v.slice(COUNTRY_PREFIX.length).toUpperCase()
+}
+
+function makeCountryValue(cc: string): string {
+  return `${COUNTRY_PREFIX}${cc.toUpperCase()}`
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type FetchStatus = 'idle' | 'loading' | 'results' | 'empty' | 'error'
 
 export interface AirportComboboxProps {
-  /** Controlled IATA code value from the parent form (e.g. "LIS"). */
-  value:    string
-  /** Called with the new IATA code on selection, or "" on clear. */
-  onChange: (iataCode: string) => void
-  /** Optional callback that also exposes the full AirportOption. */
+  value:     string
+  onChange:  (iataCode: string) => void
   onSelect?: (airport: AirportOption | null) => void
-  /** Field label — shown visually above the input unless hideLabel is true. */
-  label:    string
-  /** When true, the label is rendered as sr-only (accessible but not visible).
-   *  Use this when the surrounding context already provides a visible label. */
+  label:     string
   hideLabel?: boolean
   placeholder?: string
   required?: boolean
-  /** Error message shown below the input. */
-  error?:   string
+  error?:    string
   disabled?: boolean
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-/** Display label shown in the input after an airport is selected. */
+/** Display label for the input after selection. */
 function toDisplayLabel(a: AirportOption): string {
+  if (isCountryValue(a.iataCode)) {
+    const cc   = countryValueCC(a.iataCode)
+    const name = COUNTRY_PT[cc] ?? a.city
+    return `${countryFlag(cc)} Todos em ${name}`
+  }
   return `${a.city} — ${a.name}`
+}
+
+/** Converts a 2-letter ISO country code to a flag emoji. */
+function countryFlag(cc: string): string {
+  if (!cc || cc.length !== 2) return '🌐'
+  const pts = [...cc.toUpperCase()].map(
+    (c) => 0x1f1e6 + c.charCodeAt(0) - 65,
+  )
+  return String.fromCodePoint(...pts)
+}
+
+// ─── Result grouping ──────────────────────────────────────────────────────────
+
+type ResultGroup = {
+  countryCode: string
+  country:     string
+  flag:        string
+  airports:    AirportOption[]
+  /** Flat index offset so keyboard activeIdx maps correctly across groups */
+  offset:      number
+}
+
+/**
+ * Groups airports by country when ≥ 3 results share a country.
+ * Otherwise returns one group per airport (no visible grouping).
+ * Single-country result sets always group (even with < 3 airports).
+ */
+function groupResults(airports: AirportOption[]): ResultGroup[] {
+  if (airports.length === 0) return []
+
+  // Tally by country
+  const countByCC = new Map<string, number>()
+  for (const a of airports) {
+    countByCC.set(a.countryCode, (countByCC.get(a.countryCode) ?? 0) + 1)
+  }
+
+  const allSameCountry = countByCC.size === 1
+  const shouldGroup = (cc: string) =>
+    allSameCountry || (countByCC.get(cc) ?? 0) >= 3
+
+  // Build ordered groups
+  const groupMap = new Map<string, ResultGroup>()
+  for (const a of airports) {
+    const key = shouldGroup(a.countryCode) ? a.countryCode : `__${a.iataCode}`
+    if (!groupMap.has(key)) {
+      groupMap.set(key, {
+        countryCode: a.countryCode,
+        country:     a.country,
+        flag:        countryFlag(a.countryCode),
+        airports:    [],
+        offset:      0,
+      })
+    }
+    groupMap.get(key)!.airports.push(a)
+  }
+
+  // Assign flat offsets so keyboard nav can map index → airport.
+  // NOTE: offset 0 is reserved for the country-all option when present —
+  // the actual offset calculation happens in the component after that option is prepended.
+  let offset = 0
+  const groups = [...groupMap.values()]
+  for (const g of groups) {
+    g.offset = offset
+    offset += g.airports.length
+  }
+
+  return groups
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -67,11 +149,11 @@ export function AirportCombobox({
   onChange,
   onSelect,
   label,
-  hideLabel = false,
-  placeholder = 'Cidade, aeroporto ou código (ex: LIS)',
-  required  = false,
+  hideLabel    = false,
+  placeholder  = 'Cidade, aeroporto ou código',
+  required     = false,
   error,
-  disabled  = false,
+  disabled     = false,
 }: AirportComboboxProps) {
   const uid       = useId()
   const inputId   = `${uid}-input`
@@ -79,54 +161,110 @@ export function AirportCombobox({
 
   // ── State ──────────────────────────────────────────────────────────────────
 
-  /** Text currently visible in the <input>. */
   const [query,       setQuery]       = useState('')
   const [fetchStatus, setFetchStatus] = useState<FetchStatus>('idle')
   const [results,     setResults]     = useState<AirportOption[]>([])
-  /** Index of the keyboard-highlighted option (−1 = none). */
   const [activeIdx,   setActiveIdx]   = useState(-1)
   const [isOpen,      setIsOpen]      = useState(false)
-  /** Full AirportOption currently selected (may be null if only IATA is known). */
   const [selected,    setSelected]    = useState<AirportOption | null>(null)
 
   // ── Refs ───────────────────────────────────────────────────────────────────
 
-  const containerRef  = useRef<HTMLDivElement>(null)
-  const inputRef      = useRef<HTMLInputElement>(null)
-  const listRef       = useRef<HTMLUListElement>(null)
-  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const abortCtrl     = useRef<AbortController | null>(null)
-  /** Prevents the initial-value resolver from running more than once. */
-  const resolvedRef   = useRef(false)
+  const containerRef    = useRef<HTMLDivElement>(null)
+  const inputRef        = useRef<HTMLInputElement>(null)
+  const listRef         = useRef<HTMLUListElement>(null)
+  const debounceTimer   = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const abortCtrl       = useRef<AbortController | null>(null)
+  const lastResolvedRef = useRef<string>('')
+
+  // ── Grouping (derived) ─────────────────────────────────────────────────────
+
+  const groups = useMemo(() => groupResults(results), [results])
+
+  // "Todos em [país]" synthetic option — shown when results are dominated by
+  // one country (3+ airports or 100% from same country)
+  const countryAllOption = useMemo<AirportOption | null>(() => {
+    if (results.length < 2) return null
+    const dominant = groups[0]
+    if (!dominant) return null
+    const dominated =
+      dominant.airports.length >= 3 ||
+      (groups.length === 1 && dominant.airports.length >= 2)
+    if (!dominated) return null
+    const cc   = dominant.countryCode
+    const name = COUNTRY_PT[cc] ?? dominant.country
+    return {
+      id:          makeCountryValue(cc),
+      iataCode:    makeCountryValue(cc),
+      name:        'Todos os aeroportos',
+      city:        name,
+      country:     dominant.country,
+      countryCode: cc,
+    }
+  }, [groups, results.length])
+
+  // Flat list for keyboard nav — country-all option is index 0 when present
+  const flatResults = useMemo(() => {
+    const airports = groups.flatMap((g) => g.airports)
+    return countryAllOption ? [countryAllOption, ...airports] : airports
+  }, [groups, countryAllOption])
 
   // ── Initial-value resolution ───────────────────────────────────────────────
+  // Resolves a saved value back to a display label on mount or when value changes.
+  // Handles both normal IATA codes ("GRU") and country values ("_country_BR").
 
-  // When `value` arrives from URL state (e.g. "GRU"), resolve it to a full
-  // AirportOption so the input shows "São Paulo — Guarulhos Airport" not "GRU".
   useEffect(() => {
-    if (resolvedRef.current) return
-    if (!value || !/^[A-Za-z]{3}$/.test(value)) return
+    const raw = value ?? ''
+    if (!raw) return
 
-    resolvedRef.current = true
+    // ── Country-filter value ("_country_BR") ──────────────────────────────
+    if (isCountryValue(raw)) {
+      const cc   = countryValueCC(raw)
+      const name = COUNTRY_PT[cc] ?? cc
+      const synthetic: AirportOption = {
+        id:          raw,
+        iataCode:    raw,
+        name:        'Todos os aeroportos',
+        city:        name,
+        country:     name,
+        countryCode: cc,
+      }
+      lastResolvedRef.current = raw
+      setSelected(synthetic)
+      setQuery(toDisplayLabel(synthetic))
+      return
+    }
 
-    fetch(`/api/airports?q=${encodeURIComponent(value.toUpperCase())}&limit=5`)
+    // ── Normal IATA code ("GRU") ───────────────────────────────────────────
+    const upper = raw.toUpperCase()
+    if (!/^[A-Z]{3}$/.test(upper)) return
+    if (selected?.iataCode === upper) return
+    if (lastResolvedRef.current === upper) return
+
+    const ctrl = new AbortController()
+
+    fetch(`/api/airports?q=${encodeURIComponent(upper)}&limit=5`, {
+      signal: ctrl.signal,
+    })
       .then((r) => r.json() as Promise<{ data: AirportOption[] }>)
       .then(({ data }) => {
-        const exact = data.find(
-          (a) => a.iataCode === value.toUpperCase(),
-        )
+        const exact = data.find((a) => a.iataCode === upper)
         if (exact) {
+          lastResolvedRef.current = upper
           setSelected(exact)
           setQuery(toDisplayLabel(exact))
         } else {
-          // Unknown code — show it verbatim so the form remains valid
-          setQuery(value.toUpperCase())
+          setQuery(upper)
         }
       })
-      .catch(() => {
-        setQuery(value.toUpperCase())
+      .catch((err: unknown) => {
+        if (err instanceof Error && err.name === 'AbortError') return
+        setQuery(upper)
       })
-  }, []) // intentionally empty — runs once on mount to resolve initial IATA value
+
+    return () => ctrl.abort()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value])
 
   // ── Sync cleared value from parent ────────────────────────────────────────
 
@@ -149,18 +287,16 @@ export function AirportCombobox({
 
     abortCtrl.current?.abort()
     abortCtrl.current = new AbortController()
-
     setFetchStatus('loading')
     setIsOpen(true)
 
     try {
-      const res  = await fetch(
-        `/api/airports?q=${encodeURIComponent(q)}&limit=8`,
+      const res = await fetch(
+        `/api/airports?q=${encodeURIComponent(q)}&limit=15`,
         { signal: abortCtrl.current.signal },
       )
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-
-      const json = await res.json() as { data?: AirportOption[] }
+      const json    = await res.json() as { data?: AirportOption[] }
       const airports = json.data ?? []
       setResults(airports)
       setFetchStatus(airports.length > 0 ? 'results' : 'empty')
@@ -171,28 +307,19 @@ export function AirportCombobox({
     }
   }, [])
 
-  // Debounce: only fire after 300 ms of silence, and only when no airport
-  // is selected (avoids re-fetching when the display label is rendered).
+  // Debounce 500 ms — only fires when no airport is selected
   useEffect(() => {
     if (selected) return
-
     if (debounceTimer.current) clearTimeout(debounceTimer.current)
-    debounceTimer.current = setTimeout(() => {
-      void fetchResults(query)
-    }, 300)
-
-    return () => {
-      if (debounceTimer.current) clearTimeout(debounceTimer.current)
-    }
+    debounceTimer.current = setTimeout(() => void fetchResults(query), 500)
+    return () => { if (debounceTimer.current) clearTimeout(debounceTimer.current) }
   }, [query, selected, fetchResults])
 
   // ── Close on outside click ─────────────────────────────────────────────────
 
   useEffect(() => {
     function onOutside(e: MouseEvent) {
-      if (!containerRef.current?.contains(e.target as Node)) {
-        setIsOpen(false)
-      }
+      if (!containerRef.current?.contains(e.target as Node)) setIsOpen(false)
     }
     document.addEventListener('mousedown', onOutside)
     return () => document.removeEventListener('mousedown', onOutside)
@@ -202,7 +329,9 @@ export function AirportCombobox({
 
   useEffect(() => {
     if (activeIdx >= 0 && listRef.current) {
-      const item = listRef.current.children[activeIdx] as HTMLElement | undefined
+      const item = listRef.current.querySelector<HTMLElement>(
+        `[data-flat-idx="${activeIdx}"]`,
+      )
       item?.scrollIntoView({ block: 'nearest' })
     }
   }, [activeIdx])
@@ -227,10 +356,9 @@ export function AirportCombobox({
     setFetchStatus('idle')
     setIsOpen(false)
     setActiveIdx(-1)
-    resolvedRef.current = false   // allow re-resolution if a new value comes in
+    lastResolvedRef.current = ''
     onChange('')
     onSelect?.(null)
-    // Return focus to the input after clearing
     requestAnimationFrame(() => inputRef.current?.focus())
   }
 
@@ -239,27 +367,14 @@ export function AirportCombobox({
   function handleChange(e: ChangeEvent<HTMLInputElement>) {
     const v = e.target.value
     setQuery(v)
-
-    // Clear selection state so the dropdown fires again
-    if (selected) {
-      setSelected(null)
-      onSelect?.(null)
-    }
-
-    // Keep the form IATA value in sync while the user types:
-    // accept a 3-char uppercase string as a tentative code so existing
-    // validation (which just checks length) passes while the user picks.
-    const upper = v.trim().toUpperCase()
-    if (/^[A-Z]{3}$/.test(upper)) {
-      onChange(upper)
-    } else {
-      onChange('')
-    }
+    if (selected) { setSelected(null); onSelect?.(null) }
+    // Never commit a tentative value while typing — only selectAirport() commits.
+    onChange('')
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (!isOpen) {
-      if (e.key === 'ArrowDown' && results.length > 0) {
+      if (e.key === 'ArrowDown' && flatResults.length > 0) {
         setIsOpen(true)
         setActiveIdx(0)
         e.preventDefault()
@@ -270,30 +385,25 @@ export function AirportCombobox({
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault()
-        setActiveIdx((i) => Math.min(i + 1, results.length - 1))
+        setActiveIdx((i) => Math.min(i + 1, flatResults.length - 1))
         break
-
       case 'ArrowUp':
         e.preventDefault()
         setActiveIdx((i) => Math.max(i - 1, -1))
         break
-
       case 'Enter':
         e.preventDefault()
         if (activeIdx >= 0) {
-          const target = results[activeIdx]
+          const target = flatResults[activeIdx]
           if (target) selectAirport(target)
         }
         break
-
       case 'Escape':
         e.preventDefault()
         setIsOpen(false)
         setActiveIdx(-1)
-        // Restore the display label if an airport was already selected
         if (selected) setQuery(toDisplayLabel(selected))
         break
-
       case 'Tab':
         setIsOpen(false)
         break
@@ -316,7 +426,7 @@ export function AirportCombobox({
   return (
     <div ref={containerRef} className="relative flex flex-col">
 
-      {/* ── Label ──────────────────────────────────────────────────────────── */}
+      {/* ── Label ─────────────────────────────────────────────────────────── */}
       <label
         htmlFor={inputId}
         className={hideLabel ? 'sr-only' : 'mb-1 block text-xs font-medium text-muted-foreground'}
@@ -326,22 +436,24 @@ export function AirportCombobox({
         {required && <span className="sr-only">(obrigatório)</span>}
       </label>
 
-      {/* ── Input wrapper ───────────────────────────────────────────────────── */}
+      {/* ── Input wrapper ──────────────────────────────────────────────────── */}
       <div
         className={cn(
           'relative flex items-center rounded-md border bg-background transition-colors',
-          hasError   ? 'border-red-400'                   : 'border-border',
-          !disabled  && 'focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-0',
-          disabled   && 'pointer-events-none opacity-50',
+          hasError  ? 'border-red-400'  : 'border-border',
+          !disabled && 'focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-0',
+          disabled  && 'pointer-events-none opacity-50',
         )}
       >
-        {/* IATA badge — only shown when an airport is fully selected */}
+        {/* Flag + IATA badge — only when an airport is fully selected */}
         {selected && (
-          <span
-            className="ml-2.5 shrink-0 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-primary"
-            aria-hidden
-          >
-            {selected.iataCode}
+          <span className="ml-2.5 flex shrink-0 items-center gap-1.5">
+            <span className="text-base leading-none" aria-hidden>
+              {countryFlag(selected.countryCode)}
+            </span>
+            <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-primary">
+              {selected.iataCode}
+            </span>
           </span>
         )}
 
@@ -366,9 +478,7 @@ export function AirportCombobox({
           disabled={disabled}
           value={query}
           onChange={handleChange}
-          onFocus={() => {
-            if (!selected && results.length > 0) setIsOpen(true)
-          }}
+          onFocus={() => { if (!selected && results.length > 0) setIsOpen(true) }}
           onKeyDown={handleKeyDown}
           placeholder={selected ? '' : placeholder}
           className={cn(
@@ -378,169 +488,227 @@ export function AirportCombobox({
           )}
         />
 
-        {/* Trailing area: spinner | clear button | search icon */}
+        {/* Trailing: spinner | clear | search icon */}
         <div className="flex shrink-0 items-center pr-2.5">
           {fetchStatus === 'loading' && (
             <span
               className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-muted-foreground/40 border-t-primary"
               role="status"
-              aria-label="A carregar aeroportos…"
+              aria-label="Buscando aeroportos…"
             />
           )}
-
           {selected && !disabled && (
             <button
               type="button"
               aria-label="Limpar seleção"
               onClick={clearSelection}
-              className={cn(
-                'rounded p-0.5 text-muted-foreground transition-colors',
-                'hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring',
-              )}
+              className="rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             >
-              {/* × icon */}
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-                <path
-                  d="M1.5 1.5l11 11M12.5 1.5l-11 11"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
+              <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
+                <path d="M1.5 1.5l11 11M12.5 1.5l-11 11" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
               </svg>
             </button>
           )}
-
           {!selected && fetchStatus !== 'loading' && (
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 14 14"
-              fill="none"
-              className="text-muted-foreground/60"
-              aria-hidden
-            >
-              <circle cx="6" cy="6" r="4.5" stroke="currentColor" strokeWidth="1.5" />
-              <path
-                d="M10 10l2.5 2.5"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className="text-muted-foreground/50" aria-hidden>
+              <circle cx="6" cy="6" r="4.5" stroke="currentColor" strokeWidth="1.5"/>
+              <path d="M10 10l2.5 2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
             </svg>
           )}
         </div>
       </div>
 
-      {/* ── Validation error ────────────────────────────────────────────────── */}
+      {/* ── Validation error ───────────────────────────────────────────────── */}
       {hasError && (
         <p id={`${inputId}-error`} className="mt-1 text-xs text-red-500" role="alert">
           {error}
         </p>
       )}
 
-      {/* ── Dropdown ────────────────────────────────────────────────────────── */}
+      {/* ── Dropdown ──────────────────────────────────────────────────────── */}
       {showDropdown && (
         <ul
           ref={listRef}
           id={listboxId}
           role="listbox"
-          aria-label={`Sugestões de aeroporto para ${label}`}
+          aria-label={`Sugestões para ${label}`}
           className={cn(
-            'absolute top-full z-50 mt-1 w-full',
-            'overflow-hidden rounded-md border border-border bg-background shadow-lg',
-            'max-h-72 overflow-y-auto',
-            // Ensure the dropdown is above adjacent form elements
-            'min-w-[18rem]',
+            'absolute top-full z-50 mt-1 w-full min-w-[22rem]',
+            'overflow-hidden rounded-xl border border-border bg-background',
+            'shadow-xl shadow-black/10',
+            'max-h-80 overflow-y-auto',
           )}
         >
-
           {/* Loading */}
           {fetchStatus === 'loading' && (
-            <li
-              role="option"
-              aria-selected={false}
-              className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground"
-            >
-              <span
-                className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-muted-foreground/40 border-t-primary"
-                aria-hidden
-              />
-              A carregar aeroportos…
+            <li role="option" aria-selected={false}
+              className="flex items-center gap-2.5 px-4 py-3.5 text-sm text-muted-foreground">
+              <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-primary" aria-hidden/>
+              Buscando aeroportos…
             </li>
           )}
 
           {/* Empty */}
           {fetchStatus === 'empty' && (
-            <li
-              role="option"
-              aria-selected={false}
-              className="px-4 py-3 text-sm text-muted-foreground"
-            >
-              Nenhum aeroporto encontrado para{' '}
-              <span className="font-medium text-foreground">"{query}"</span>
+            <li role="option" aria-selected={false}
+              className="px-4 py-4 text-sm text-muted-foreground">
+              <span className="block font-medium text-foreground">Nenhum resultado</span>
+              <span className="mt-0.5 block text-xs">
+                Tente o código IATA, nome da cidade ou do aeroporto
+              </span>
             </li>
           )}
 
           {/* Error */}
           {fetchStatus === 'error' && (
-            <li
-              role="option"
-              aria-selected={false}
-              className="px-4 py-3 text-sm text-red-500"
-            >
-              Não foi possível carregar sugestões. Verifique a ligação e tente de novo.
+            <li role="option" aria-selected={false}
+              className="px-4 py-3.5 text-sm text-red-500">
+              Não foi possível carregar sugestões. Verifique a ligação.
             </li>
           )}
 
-          {/* Results */}
-          {fetchStatus === 'results' &&
-            results.map((airport, i) => {
-              const isActive = i === activeIdx
-              return (
-                <li
-                  key={airport.iataCode}
-                  id={`${listboxId}-opt-${i}`}
-                  role="option"
-                  aria-selected={isActive}
-                  // Use mousedown instead of click to fire before onBlur
-                  onMouseDown={(e) => {
-                    e.preventDefault()
-                    selectAirport(airport)
-                  }}
-                  onMouseEnter={() => setActiveIdx(i)}
-                  className={cn(
-                    'flex cursor-pointer items-center gap-3 px-4 py-2.5 transition-colors',
-                    isActive
-                      ? 'bg-accent text-accent-foreground'
-                      : 'hover:bg-accent/40',
-                    i > 0 && 'border-t border-border/40',
-                  )}
-                >
-                  {/* IATA badge */}
-                  <span
+          {/* Results — country-all option first, then grouped airports */}
+          {fetchStatus === 'results' && (
+            <>
+              {/* "Todos em [País]" option */}
+              {countryAllOption && (() => {
+                const flatIdx  = 0
+                const isActive = flatIdx === activeIdx
+                const cc       = countryAllOption.countryCode
+                const name     = COUNTRY_PT[cc] ?? countryAllOption.country
+                return (
+                  <li
+                    key={countryAllOption.iataCode}
+                    id={`${listboxId}-opt-0`}
+                    data-flat-idx={0}
+                    role="option"
+                    aria-selected={isActive}
+                    onMouseDown={(e) => { e.preventDefault(); selectAirport(countryAllOption) }}
+                    onMouseEnter={() => setActiveIdx(0)}
                     className={cn(
-                      'shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums',
+                      'flex cursor-pointer select-none items-center gap-3 px-4 py-3',
+                      'border-b border-border/60 transition-colors duration-75',
                       isActive
                         ? 'bg-primary text-primary-foreground'
-                        : 'bg-muted text-muted-foreground',
+                        : 'bg-muted/30 hover:bg-accent/60',
                     )}
                   >
-                    {airport.iataCode}
-                  </span>
+                    <span className="text-xl leading-none" aria-hidden>
+                      {countryFlag(cc)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className={cn(
+                        'text-sm font-semibold leading-tight',
+                        isActive ? 'text-primary-foreground' : 'text-foreground',
+                      )}>
+                        Qualquer aeroporto em {name}
+                      </p>
+                      <p className={cn(
+                        'text-xs leading-tight',
+                        isActive ? 'text-primary-foreground/75' : 'text-muted-foreground',
+                      )}>
+                        Filtra por todos os aeroportos do país
+                      </p>
+                    </div>
+                    <span className={cn(
+                      'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',
+                      isActive
+                        ? 'bg-primary-foreground/20 text-primary-foreground'
+                        : 'bg-muted text-muted-foreground',
+                    )}>
+                      {groups[0]?.airports.length}+ aeroportos
+                    </span>
+                  </li>
+                )
+              })()}
 
-                  {/* Name + city/country */}
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-sm font-medium leading-tight">
-                      {airport.name}
-                    </span>
-                    <span className="truncate text-xs leading-tight text-muted-foreground">
-                      {airport.city}
-                      {airport.country ? ` · ${airport.country}` : ''}
-                    </span>
-                  </span>
-                </li>
-              )
-            })}
+              {/* Per-country groups */}
+              {groups.map((group, gi) => {
+                // When countryAllOption is shown, all flat indices shift by 1
+                const idxOffset = countryAllOption ? group.offset + 1 : group.offset
+                return (
+                  <li key={group.countryCode + gi} role="none">
+                    {/* Country header — only when group has multiple airports */}
+                    {group.airports.length >= 2 && (
+                      <div className={cn(
+                        'flex items-center gap-2 px-4 py-1.5',
+                        'bg-muted/50 text-xs font-semibold text-muted-foreground',
+                        (gi > 0 || countryAllOption) && 'border-t border-border/60',
+                      )}>
+                        <span aria-hidden>{group.flag}</span>
+                        <span className="uppercase tracking-wide">{group.country}</span>
+                        <span className="ml-auto font-normal">
+                          {group.airports.length} aeroporto{group.airports.length !== 1 ? 's' : ''}
+                        </span>
+                      </div>
+                    )}
+
+                    <ul role="none">
+                      {group.airports.map((airport, ai) => {
+                        const flatIdx  = idxOffset + ai
+                        const isActive = flatIdx === activeIdx
+
+                        return (
+                          <li
+                            key={airport.iataCode}
+                            id={`${listboxId}-opt-${flatIdx}`}
+                            data-flat-idx={flatIdx}
+                            role="option"
+                            aria-selected={isActive}
+                            onMouseDown={(e) => { e.preventDefault(); selectAirport(airport) }}
+                            onMouseEnter={() => setActiveIdx(flatIdx)}
+                            className={cn(
+                              'flex cursor-pointer select-none items-center gap-3 px-4 py-2.5',
+                              'transition-colors duration-75',
+                              isActive
+                                ? 'bg-primary text-primary-foreground'
+                                : 'hover:bg-accent/50',
+                              ai > 0 && group.airports.length < 2 && 'border-t border-border/40',
+                              ai > 0 && group.airports.length >= 2 && 'border-t border-border/20',
+                            )}
+                          >
+                            {/* Flag + IATA badge */}
+                            <div className="flex shrink-0 flex-col items-center gap-0.5">
+                              {group.airports.length < 2 && (
+                                <span className="text-sm leading-none" aria-hidden>
+                                  {countryFlag(airport.countryCode)}
+                                </span>
+                              )}
+                              <span className={cn(
+                                'rounded px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums tracking-wide',
+                                isActive
+                                  ? 'bg-primary-foreground/20 text-primary-foreground'
+                                  : 'bg-muted text-muted-foreground',
+                              )}>
+                                {airport.iataCode}
+                              </span>
+                            </div>
+
+                            {/* City + airport name */}
+                            <div className="min-w-0 flex-1">
+                              <p className={cn(
+                                'truncate text-sm font-semibold leading-tight',
+                                isActive ? 'text-primary-foreground' : 'text-foreground',
+                              )}>
+                                {airport.city}
+                              </p>
+                              <p className={cn(
+                                'truncate text-xs leading-tight',
+                                isActive ? 'text-primary-foreground/75' : 'text-muted-foreground',
+                              )}>
+                                {airport.name}
+                                {group.airports.length < 2 && <> · {airport.country}</>}
+                              </p>
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </li>
+                )
+              })}
+            </>
+          )}
         </ul>
       )}
     </div>

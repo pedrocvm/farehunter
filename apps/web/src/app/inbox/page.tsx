@@ -1,8 +1,14 @@
-import { getInboxDeals } from '@/lib/inbox-data'
+import { getDealsFromDb } from '@/lib/db-data'
 import { InboxClient } from '@/components/inbox-client'
+import type { InboxDeal } from '@/lib/inbox-data'
+
+export const dynamic = 'force-dynamic'
 
 export default async function InboxPage() {
-  const deals = await getInboxDeals()
+  const page = await getDealsFromDb({ limit: 300 })
+
+  // Cast to InboxDeal — favorited / ignored are applied client-side from localStorage
+  const deals: InboxDeal[] = page.data.map((d) => ({ ...d, favorited: false, ignored: false }))
 
   return (
     <div className="space-y-6">
