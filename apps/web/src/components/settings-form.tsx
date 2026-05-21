@@ -3,10 +3,11 @@
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { AirportCombobox } from '@/components/airport-combobox'
+import { useCurrency } from '@/contexts/currency-context'
+import { SUPPORTED_CURRENCIES, type SupportedCurrency } from '@/lib/currency'
 
 type Settings = {
   defaultAirport: string
-  currency: string
   baggagePreference: string
   acceptAlternativeAirports: boolean
   minAlertScore: number
@@ -16,12 +17,18 @@ type Settings = {
 
 const DEFAULTS: Settings = {
   defaultAirport: '',
-  currency: 'BRL',
   baggagePreference: 'any',
   acceptAlternativeAirports: true,
   minAlertScore: 75,
   localAiEnabled: false,
   telegramEnabled: false,
+}
+
+const CURRENCY_LABELS: Record<SupportedCurrency, string> = {
+  BRL: 'BRL — Real brasileiro',
+  USD: 'USD — Dólar americano',
+  EUR: 'EUR — Euro',
+  GBP: 'GBP — Libra esterlina',
 }
 
 const inputCls =
@@ -112,6 +119,7 @@ function ComingSoon() {
 // --- Componente principal ---
 
 export function SettingsForm() {
+  const { currency, setCurrency } = useCurrency()
   const [settings, setSettings] = useState<Settings>(DEFAULTS)
   const [saved, setSaved] = useState(false)
 
@@ -122,7 +130,7 @@ export function SettingsForm() {
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault()
-    // TODO: chamar PATCH /api/settings quando o backend estiver pronto
+    // currency is already persisted reactively via setCurrency — nothing extra needed
     setSaved(true)
     setTimeout(() => setSaved(false), 3000)
   }
@@ -147,17 +155,16 @@ export function SettingsForm() {
 
         <Field
           label="Moeda padrão"
-          description="Moeda usada para exibir preços e alertas."
+          description="Todos os preços são convertidos e exibidos nesta moeda."
         >
           <select
-            value={settings.currency}
-            onChange={(e) => set('currency', e.target.value)}
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value as SupportedCurrency)}
             className={selectCls}
           >
-            <option value="BRL">BRL — Real brasileiro</option>
-            <option value="USD">USD — Dólar americano</option>
-            <option value="EUR">EUR — Euro</option>
-            <option value="GBP">GBP — Libra esterlina</option>
+            {SUPPORTED_CURRENCIES.map((c) => (
+              <option key={c} value={c}>{CURRENCY_LABELS[c]}</option>
+            ))}
           </select>
         </Field>
 

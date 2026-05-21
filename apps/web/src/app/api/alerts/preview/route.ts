@@ -4,21 +4,13 @@
  * Returns the alert payload that would be generated for a given deal,
  * evaluated against the demo user's active watchlists and price targets.
  *
- * If `dealId` is omitted, the first active deal in the database (or the
- * first mock fare) is used — useful for development and UI previews.
- *
- * The response always contains a payload, even when the deal does not match
- * any specific criterion. In that case, reason = "SCORE_HIGH" and the payload
- * is built from the deal's opportunityScore alone.
+ * If `dealId` is omitted, the first active deal in the database is used.
  *
  * ─── Query params ────────────────────────────────────────────────────────────
  * dealId?   string   CUID of a specific FareResult to preview
  *
  * ─── Response (200) ─────────────────────────────────────────────────────────
- * {
- *   data:    AlertPayload
- *   matched: boolean   // true if a watchlist or price target was matched
- * }
+ * { data: AlertPayload, matched: boolean }
  *
  * ─── Response (404) ─────────────────────────────────────────────────────────
  * { error: { code: "NOT_FOUND", message: string } }
@@ -27,9 +19,6 @@
 import { NextResponse } from 'next/server'
 import { getDemoUserId, getWatchlistsFromDb, getPriceTargetsFromDb } from '@/lib/watchlist-db'
 import { getDealsFromDb, getDealFromDb } from '@/lib/db-data'
-import { getWatchlists } from '@/lib/watchlist-data'
-import { getPriceTargets } from '@/lib/price-target-data'
-import { MOCK_FARES } from '@/lib/data-mock'
 import {
   evaluateDeal,
   buildGeneralPayload,
@@ -40,25 +29,17 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const dealId = searchParams.get('dealId')
 
-  const hasDb  = Boolean(process.env['DATABASE_URL'])
-  const userId = hasDb ? await getDemoUserId() : null
+  const userId = await getDemoUserId()
 
   // ── Resolve deal ──────────────────────────────────────────────────────────
 
   let deal: Deal | null = null
 
-  if (hasDb) {
-    if (dealId) {
-      deal = await getDealFromDb(dealId)
-    } else {
-      const page = await getDealsFromDb({ status: 'ACTIVE', limit: 1 })
-      deal = page.data[0] ?? null
-    }
+  if (dealId) {
+    deal = await getDealFromDb(dealId)
   } else {
-    // No DB — use mock fares
-    deal = dealId
-      ? (MOCK_FARES.find((f) => f.id === dealId) ?? null)
-      : (MOCK_FARES[0] ?? null)
+    const page = await getDealsFromDb({ status: 'ACTIVE', limit: 1 })
+    deal = page.data[0] ?? null
   }
 
   if (!deal) {
@@ -70,14 +51,15 @@ export async function GET(request: Request) {
 
   // ── Resolve user criteria ─────────────────────────────────────────────────
 
+  const uid = userId ?? 'demo'
+
   const [watchlists, priceTargets] = await Promise.all([
-    userId ? getWatchlistsFromDb(userId) : getWatchlists(),
-    userId ? getPriceTargetsFromDb(userId) : getPriceTargets(),
+    userId ? getWatchlistsFromDb(userId) : Promise.resolve([]),
+    userId ? getPriceTargetsFromDb(userId) : Promise.resolve([]),
   ])
 
   // ── Evaluate ──────────────────────────────────────────────────────────────
 
-  const uid     = userId ?? 'demo'
   const payload = evaluateDeal(uid, deal, watchlists, priceTargets)
     ?? buildGeneralPayload(uid, deal)
 

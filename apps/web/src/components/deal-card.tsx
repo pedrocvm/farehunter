@@ -1,25 +1,14 @@
+'use client'
+
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { ScoreBadge } from '@/components/score-badge'
+import { useCurrency } from '@/contexts/currency-context'
 import type { Deal, DealStatus } from '@/lib/types'
 
 // Re-exporta Deal para que importações existentes de '@/components/deal-card'
 // continuem funcionando sem alteração nos consumers.
 export type { Deal }
-
-// --- Formatadores utilitarios ---
-
-function formatPrice(price: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 0,
-    }).format(price)
-  } catch {
-    return `${currency} ${price.toFixed(0)}`
-  }
-}
 
 function formatDate(iso: string): string {
   const d = new Date(iso)
@@ -94,6 +83,7 @@ type DealCardProps = {
 }
 
 export function DealCard({ deal, onClick }: DealCardProps) {
+  const { formatPrice } = useCurrency()
   const duration = formatDuration(deal.duration)
   const hasScores =
     deal.opportunityScore != null ||
@@ -116,10 +106,24 @@ export function DealCard({ deal, onClick }: DealCardProps) {
         {/* Cabecalho: rota + badges */}
         <header className="flex items-start justify-between gap-3">
           {/* Rota com destaque */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-lg font-bold tracking-tight">{deal.origin}</span>
+          <div className="flex items-center gap-2">
+            <div className="flex flex-col leading-tight">
+              <span className="text-base font-bold tracking-tight">
+                {deal.originCity ?? deal.origin}
+              </span>
+              {deal.originCity && (
+                <span className="text-xs text-muted-foreground">{deal.origin}</span>
+              )}
+            </div>
             <span className="text-base text-muted-foreground" aria-hidden="true">→</span>
-            <span className="text-lg font-bold tracking-tight">{deal.destination}</span>
+            <div className="flex flex-col leading-tight">
+              <span className="text-base font-bold tracking-tight">
+                {deal.destinationCity ?? deal.destination}
+              </span>
+              {deal.destinationCity && (
+                <span className="text-xs text-muted-foreground">{deal.destination}</span>
+              )}
+            </div>
           </div>
 
           {/* Badges: qualidade primeiro, alerta se houver */}

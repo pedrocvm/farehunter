@@ -1,23 +1,12 @@
+'use client'
+
 import { ScoreBadge } from '@/components/score-badge'
 import { DealStatusBadge } from '@/components/deal-status-badge'
+import { useCurrency } from '@/contexts/currency-context'
 import type { Deal } from '@/components/deal-card'
 
 // Componente puramente de exibição — sem navegação.
 // Usado tanto na página completa /deals/[id] quanto no modal.
-
-// --- Formatadores ---
-
-export function formatPrice(price: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 0,
-    }).format(price)
-  } catch {
-    return `${currency} ${price.toFixed(0)}`
-  }
-}
 
 export function formatDateTime(iso: string): string {
   const d = new Date(iso)
@@ -99,6 +88,7 @@ function ScoreSection({ deal }: { deal: Deal }) {
 // --- Componente principal ---
 
 export function DealDetail({ deal }: { deal: Deal }) {
+  const { formatPrice } = useCurrency()
   const duration = formatDuration(deal.duration)
 
   return (
@@ -106,16 +96,26 @@ export function DealDetail({ deal }: { deal: Deal }) {
       {/* Cabeçalho: rota + status */}
       <div className="rounded-lg border border-border bg-card p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-            <span>{deal.origin}</span>
+          <h2 className="flex items-center gap-3 text-2xl font-bold tracking-tight">
+            <span className="flex flex-col leading-tight">
+              <span>{deal.originCity ?? deal.origin}</span>
+              {deal.originCity && (
+                <span className="text-sm font-normal text-muted-foreground">{deal.origin}</span>
+              )}
+            </span>
             <span className="text-muted-foreground">→</span>
-            <span>{deal.destination}</span>
+            <span className="flex flex-col leading-tight">
+              <span>{deal.destinationCity ?? deal.destination}</span>
+              {deal.destinationCity && (
+                <span className="text-sm font-normal text-muted-foreground">{deal.destination}</span>
+              )}
+            </span>
           </h2>
           {deal.status && <DealStatusBadge status={deal.status} />}
         </div>
 
         <div className="text-4xl font-extrabold tracking-tight">
-          {formatPrice(deal.price, deal.currency)}
+          {formatPrice(deal.price, deal.currency ?? 'USD')}
         </div>
 
         {deal.cabinClass && (

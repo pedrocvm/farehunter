@@ -25,7 +25,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getDealsFromDb } from '@/lib/db-data'
-import { MOCK_FARES } from '@/lib/data-mock'
 
 // ─── Query param schema ───────────────────────────────────────────────────────
 
@@ -50,7 +49,6 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const raw = Object.fromEntries(searchParams.entries())
 
-  // Validate query params
   const parsed = querySchema.safeParse(raw)
   if (!parsed.success) {
     return NextResponse.json(
@@ -67,13 +65,6 @@ export async function GET(request: Request) {
 
   const { origin, destination, maxPrice, status, minScore, limit, offset } = parsed.data
 
-  // If DATABASE_URL is not configured, return filtered mock data
-  if (!process.env['DATABASE_URL']) {
-    const filtered = applyMockFilters(MOCK_FARES, { origin, destination, maxPrice, status, minScore })
-    const page = filtered.slice(offset, offset + limit)
-    return NextResponse.json({ data: page, total: filtered.length, limit, offset })
-  }
-
   try {
     const result = await getDealsFromDb({ origin, destination, maxPrice, status, minScore, limit, offset })
     return NextResponse.json(result)
@@ -84,28 +75,4 @@ export async function GET(request: Request) {
       { status: 500 },
     )
   }
-}
-
-// ─── Mock filter helper ───────────────────────────────────────────────────────
-
-import type { Deal, DealStatus } from '@/lib/types'
-
-function applyMockFilters(
-  deals: Deal[],
-  filters: {
-    origin?:      string
-    destination?: string
-    maxPrice?:    number
-    status?:      DealStatus
-    minScore?:    number
-  },
-): Deal[] {
-  return deals.filter((d) => {
-    if (filters.origin      && d.origin      !== filters.origin)      return false
-    if (filters.destination && d.destination !== filters.destination) return false
-    if (filters.maxPrice    != null && d.price > filters.maxPrice)    return false
-    if (filters.status      && d.status      !== filters.status)      return false
-    if (filters.minScore    != null && (d.opportunityScore ?? 0) < filters.minScore) return false
-    return true
-  })
 }

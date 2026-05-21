@@ -118,6 +118,9 @@ importers:
       bullmq:
         specifier: ^5.0.0
         version: 5.76.6
+      dotenv:
+        specifier: ^17.4.2
+        version: 17.4.2
       ioredis:
         specifier: ^5.4.1
         version: 5.10.1

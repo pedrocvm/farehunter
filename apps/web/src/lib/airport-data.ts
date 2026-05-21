@@ -241,3 +241,26 @@ export async function getAirportByCode(
   const upper = iataCode.toUpperCase()
   return index.find((e) => e.airport.iataCode === upper)?.airport ?? null
 }
+
+/**
+ * Batch-resolves a set of IATA codes to AirportOption objects.
+ * Returns a Map keyed by the original (uppercased) IATA code.
+ * Missing codes are simply absent from the map.
+ */
+export async function getAirportsByCode(
+  iataCodes: string[],
+): Promise<Map<string, AirportOption>> {
+  const result = new Map<string, AirportOption>()
+  if (iataCodes.length === 0) return result
+
+  const index = await getIndex()
+  const upper = new Set(iataCodes.map((c) => c.toUpperCase()))
+
+  for (const entry of index) {
+    if (upper.has(entry.airport.iataCode)) {
+      result.set(entry.airport.iataCode, entry.airport)
+    }
+  }
+
+  return result
+}

@@ -11,23 +11,10 @@ import {
 } from '@/lib/inbox-data'
 import { DealStatusBadge } from '@/components/deal-status-badge'
 import { ScoreBadge } from '@/components/score-badge'
+import { useCurrency } from '@/contexts/currency-context'
 
 type Props = {
   deals: InboxDeal[]
-}
-
-// --- Formatadores ---
-
-function formatPrice(price: number, currency: string) {
-  try {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 0,
-    }).format(price)
-  } catch {
-    return `${currency} ${price}`
-  }
 }
 
 function formatDate(iso: string) {
@@ -41,6 +28,7 @@ function formatDate(iso: string) {
 // --- Card compacto para a inbox ---
 
 function InboxCard({ deal }: { deal: InboxDeal }) {
+  const { formatPrice } = useCurrency()
   return (
     <Link
       href={`/deals/${deal.id}`}
@@ -48,10 +36,24 @@ function InboxCard({ deal }: { deal: InboxDeal }) {
     >
       {/* Rota + status */}
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-base font-bold tracking-tight group-hover:text-primary transition-colors">
-          <span>{deal.origin}</span>
+        <div className="flex items-center gap-2 group-hover:text-primary transition-colors">
+          <div className="flex flex-col leading-tight">
+            <span className="text-base font-bold tracking-tight">
+              {deal.originCity ?? deal.origin}
+            </span>
+            {deal.originCity && (
+              <span className="text-xs text-muted-foreground">{deal.origin}</span>
+            )}
+          </div>
           <span className="text-sm text-muted-foreground" aria-hidden="true">→</span>
-          <span>{deal.destination}</span>
+          <div className="flex flex-col leading-tight">
+            <span className="text-base font-bold tracking-tight">
+              {deal.destinationCity ?? deal.destination}
+            </span>
+            {deal.destinationCity && (
+              <span className="text-xs text-muted-foreground">{deal.destination}</span>
+            )}
+          </div>
         </div>
         {deal.status && <DealStatusBadge status={deal.status} />}
       </div>

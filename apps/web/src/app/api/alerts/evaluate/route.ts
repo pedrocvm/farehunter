@@ -4,24 +4,16 @@
  * Evaluates all active deals against the demo user's watchlists and price
  * targets, returning the matched alert payloads.
  *
- * Deduplication: for each matched payload the handler checks whether a
- * NotificationEvent with the same dedupeHash already exists in the database.
- * Duplicates are still included in the response (so callers can inspect them)
- * but are flagged with `isDuplicate: true` and counted in `skipped`.
- *
  * ─── Query params ────────────────────────────────────────────────────────────
  * limit?    number   Max deals to evaluate (default 50, max 100)
  * offset?   number   Pagination offset (default 0)
  *
  * ─── Response (200) ─────────────────────────────────────────────────────────
  * {
- *   data: Array<{
- *     payload:     AlertPayload
- *     isDuplicate: boolean   // true if dedupeHash found in NotificationEvent
- *   }>
- *   total:   number   // total active deals evaluated
- *   matched: number   // deals that matched at least one criterion
- *   skipped: number   // payloads flagged as duplicates
+ *   data: Array<{ payload: AlertPayload, isDuplicate: boolean }>
+ *   total:   number
+ *   matched: number
+ *   skipped: number
  * }
  */
 
@@ -30,9 +22,6 @@ import { z }             from 'zod'
 import { prisma }        from '@farehunter/db'
 import { getDemoUserId, getWatchlistsFromDb, getPriceTargetsFromDb } from '@/lib/watchlist-db'
 import { getDealsFromDb } from '@/lib/db-data'
-import { getWatchlists }  from '@/lib/watchlist-data'
-import { getPriceTargets } from '@/lib/price-target-data'
-import { MOCK_FARES }     from '@/lib/data-mock'
 import { evaluateDeal }   from '@/lib/alert-engine'
 import type { AlertPayload } from '@/lib/alert-engine'
 
@@ -45,14 +34,8 @@ const querySchema = z.object({
 
 // ─── Dedup check ──────────────────────────────────────────────────────────────
 
-/**
- * Given a set of dedupeHash values, returns the subset that already exist
- * in NotificationEvent (meaning an alert was previously sent/queued).
- *
- * Falls back to an empty Set when DATABASE_URL is not configured.
- */
 async function fetchExistingHashes(hashes: string[]): Promise<Set<string>> {
-  if (!process.env['DATABASE_URL'] || hashes.length === 0) return new Set()
+  if (hashes.length === 0) return new Set()
 
   const existing = await prisma.notificationEvent.findMany({
     where:  { dedupeHash: { in: hashes } },
@@ -86,27 +69,23 @@ export async function GET(request: Request) {
   }
 
   const { limit, offset } = parsed.data
-  const hasDb  = Boolean(process.env['DATABASE_URL'])
-  const userId = hasDb ? await getDemoUserId() : null
+  const userId = await getDemoUserId()
 
   // ── Load deals ────────────────────────────────────────────────────────────
 
-  const deals = hasDb
-    ? (await getDealsFromDb({ status: 'ACTIVE', limit, offset })).data
-    : MOCK_FARES.slice(offset, offset + limit)
-
+  const { data: deals } = await getDealsFromDb({ status: 'ACTIVE', limit, offset })
   const totalEvaluated = deals.length
 
   // ── Load user criteria ────────────────────────────────────────────────────
 
+  const uid = userId ?? 'demo'
+
   const [watchlists, priceTargets] = await Promise.all([
-    userId ? getWatchlistsFromDb(userId) : getWatchlists(),
-    userId ? getPriceTargetsFromDb(userId) : getPriceTargets(),
+    userId ? getWatchlistsFromDb(userId) : Promise.resolve([]),
+    userId ? getPriceTargetsFromDb(userId) : Promise.resolve([]),
   ])
 
   // ── Evaluate all deals ────────────────────────────────────────────────────
-
-  const uid = userId ?? 'demo'
 
   const payloads: AlertPayload[] = deals
     .map((deal) => evaluateDeal(uid, deal, watchlists, priceTargets))

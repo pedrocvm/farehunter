@@ -1453,6 +1453,77 @@ async function seed() {
     durationMinutes: 720, cabinClass: 'ECONOMY', aircraft: 'Boeing 777-300ER',
   } })
 
+  // ─── Travelpayouts Adapter + Pending Jobs ─────────────────────────────────
+  // Creates the SourceAdapter record and a batch of PENDING SearchJobs so the
+  // worker can execute them immediately with WORKER_RUN_ONCE=true.
+
+  const tpAdapter = await prisma.sourceAdapter.upsert({
+    where: { name: 'travelpayouts' },
+    create: {
+      name: 'travelpayouts',
+      displayName: 'Travelpayouts',
+      baseUrl: 'https://api.travelpayouts.com',
+      status: 'ACTIVE',
+      accessStatus: 'ALLOWED',
+      requiresLogin: false,
+      requiresProxy: false,
+      usesPlaywright: false,
+      isActive: true,
+      notes: 'Meta-search via Travelpayouts /v1/prices/cheap. Resultados ECONOMY, sem autenticação de usuário.',
+    },
+    update: { status: 'ACTIVE', isActive: true },
+  })
+
+  await prisma.sourceComplianceRecord.upsert({
+    where: { id: `compliance-${tpAdapter.id}` },
+    create: {
+      id: `compliance-${tpAdapter.id}`,
+      adapterId: tpAdapter.id,
+      scrapingAllowed: true,
+      termsUrl: 'https://www.travelpayouts.com/en/legal/terms',
+      notes: 'API oficial com chave de parceiro. Uso permitido conforme ToS.',
+    },
+    update: {},
+  })
+
+  // Rotas prioritárias para busca real — datas futuras
+  const pendingJobRoutes: Array<{
+    routeKey: string
+    departureDate: string
+    priority: number
+  }> = [
+    { routeKey: 'GRU-LIS', departureDate: '2026-09-01', priority: 10 },
+    { routeKey: 'GRU-CDG', departureDate: '2026-09-15', priority: 9  },
+    { routeKey: 'GRU-MIA', departureDate: '2026-10-01', priority: 8  },
+    { routeKey: 'GRU-BCN', departureDate: '2026-09-01', priority: 7  },
+    { routeKey: 'GRU-EZE', departureDate: '2026-08-15', priority: 6  },
+    { routeKey: 'CGH-REC', departureDate: '2026-08-10', priority: 9  },
+  ]
+
+  for (const { routeKey, departureDate, priority } of pendingJobRoutes) {
+    const routeId = routes[routeKey]
+    if (!routeId) continue
+
+    // Upsert: avoid duplicates if seed is re-run
+    const existing = await prisma.searchJob.findFirst({
+      where: { routeId, adapterId: tpAdapter.id, status: 'PENDING' },
+    })
+    if (existing) continue
+
+    await prisma.searchJob.create({
+      data: {
+        routeId,
+        adapterId: tpAdapter.id,
+        status: 'PENDING',
+        cabinClass: 'ECONOMY',
+        tripType: 'ONE_WAY',
+        departureDateMin: dt(`${departureDate}T00:00:00Z`),
+        departureDateMax: dt(`${departureDate}T00:00:00Z`),
+        priority,
+      },
+    })
+  }
+
   // ─── Fare Snapshots ────────────────────────────────────────────────────────
 
   const snapshotData = [
@@ -1529,12 +1600,17 @@ async function seed() {
   })
 
   console.log('✅ Seed concluído com sucesso.')
-  console.log(`   Aeroportos: 22 (18 originais + CGH, REC, EZE, MIA)`)
-  console.log(`   Companhias: 19 (18 originais + AR)`)
-  console.log(`   Rotas: ${Object.keys(routes).length} (8 europeias + 6 brasileiras)`)
-  console.log(`   Tarifas: 17 (10 originais + 7 brasileiras espelhando a UI)`)
-  console.log(`   Watchlists: 8 (4 europeias + 4 brasileiras)`)
-  console.log(`   Usuário demo: pedro@farehunter.local (OPO/GRU)`)
+  console.log(`   Aeroportos: 22`)
+  console.log(`   Companhias: 19`)
+  console.log(`   Rotas: ${Object.keys(routes).length}`)
+  console.log(`   Tarifas mock: 17`)
+  console.log(`   Watchlists: 8`)
+  console.log(`   Usuário demo: pedro@farehunter.local`)
+  console.log(`   Adapter Travelpayouts: criado (status ACTIVE)`)
+  console.log(`   SearchJobs PENDING: ${pendingJobRoutes.length} rotas aguardando worker`)
+  console.log(``)
+  console.log(`   Para buscar dados reais, execute:`)
+  console.log(`   WORKER_RUN_ONCE=true FARE_PROVIDER=travelpayouts pnpm --filter @farehunter/worker dev`)
 
   await prisma.$disconnect()
 }

@@ -12,6 +12,7 @@
 import { prisma } from '@farehunter/db'
 import type { Prisma, FareStatus } from '@farehunter/db'
 import { fareResultToDeal } from '@/lib/db-mapper'
+import { getAirportsByCode } from '@/lib/airport-data'
 import type { Deal } from '@/lib/types'
 
 // ─── Filter contract ──────────────────────────────────────────────────────────
@@ -74,8 +75,14 @@ export async function getDealsFromDb(filters: DealFilters = {}): Promise<DealsPa
     prisma.fareResult.count({ where }),
   ])
 
+  // Resolve airport city names in one batch call
+  const codes = Array.from(
+    new Set(fares.flatMap((f) => [f.route.originCode, f.route.destinationCode])),
+  )
+  const airports = await getAirportsByCode(codes).catch(() => new Map())
+
   return {
-    data:   fares.map(fareResultToDeal),
+    data:   fares.map((f) => fareResultToDeal(f, airports)),
     total,
     limit,
     offset,
@@ -91,5 +98,12 @@ export async function getDealFromDb(id: string): Promise<Deal | null> {
     include: INCLUDE,
   })
 
-  return fare ? fareResultToDeal(fare) : null
+  if (!fare) return null
+
+  const airports = await getAirportsByCode([
+    fare.route.originCode,
+    fare.route.destinationCode,
+  ]).catch(() => new Map())
+
+  return fareResultToDeal(fare, airports)
 }

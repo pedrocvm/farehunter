@@ -3,21 +3,8 @@ import { notFound } from 'next/navigation'
 import { getDealById } from '@/lib/data'
 import { ScoreBadge } from '@/components/score-badge'
 import { DealStatusBadge } from '@/components/deal-status-badge'
+import { ClientPrice } from '@/components/client-price'
 import type { Deal } from '@/lib/types'
-
-// --- Formatadores (mantidos locais para nao expor do DealCard) ---
-
-function formatPrice(price: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 0,
-    }).format(price)
-  } catch {
-    return `${currency} ${price.toFixed(0)}`
-  }
-}
 
 function formatDateTime(iso: string): string {
   const d = new Date(iso)
@@ -135,7 +122,7 @@ export default async function DealDetailPage({
         </div>
 
         <div className="text-4xl font-extrabold tracking-tight">
-          {formatPrice(deal.price, deal.currency)}
+          <ClientPrice price={deal.price} currency={deal.currency} />
         </div>
 
         {deal.cabinClass && (

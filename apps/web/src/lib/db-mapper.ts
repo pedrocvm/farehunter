@@ -7,6 +7,7 @@
  */
 
 import type { FareResult, Route, Airline, CabinClass } from '@farehunter/db'
+import type { AirportOption } from '@/lib/airport-types'
 import type { Deal } from '@/lib/types'
 
 // Payload type returned by Prisma when route + airline are included.
@@ -31,12 +32,21 @@ const CABIN_CLASS_LABEL: Record<CabinClass, string> = {
  * - CabinClass enum → human label
  * - includedBagKg → "N kg" string or undefined
  * - Score fields are only included when non-null (avoids sending `null` over the wire)
+ * - airports (optional): when provided, originCity / destinationCity are resolved from it
  */
-export function fareResultToDeal(fare: FareResultRow): Deal {
+export function fareResultToDeal(
+  fare: FareResultRow,
+  airports?: Map<string, AirportOption>,
+): Deal {
+  const originCity      = airports?.get(fare.route.originCode)?.city
+  const destinationCity = airports?.get(fare.route.destinationCode)?.city
+
   return {
     id: fare.id,
     origin: fare.route.originCode,
     destination: fare.route.destinationCode,
+    ...(originCity      && { originCity }),
+    ...(destinationCity && { destinationCity }),
     airline: fare.airline.name,
     price: Number(fare.price),
     currency: fare.currency,

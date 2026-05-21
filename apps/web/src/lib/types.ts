@@ -13,8 +13,10 @@ export type DealStatus =
 
 export type Deal = {
   id: string
-  origin: string
-  destination: string
+  origin: string         // IATA code e.g. "GRU"
+  destination: string    // IATA code e.g. "MIA"
+  originCity?: string    // human-readable city name e.g. "São Paulo"
+  destinationCity?: string
   airline: string
   price: number
   currency: string

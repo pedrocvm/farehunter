@@ -17,6 +17,7 @@
     "@farehunter/db": "workspace:*",
     "@farehunter/scoring": "workspace:*",
     "bullmq": "^5.0.0",
+    "dotenv": "^17.4.2",
     "ioredis": "^5.4.1"
   },
   "devDependencies": {
