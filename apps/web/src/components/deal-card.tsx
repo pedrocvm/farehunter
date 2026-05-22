@@ -15,6 +15,19 @@ function formatDate(iso: string): string {
   return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
 }
 
+/** Returns a human-readable age string: "há 2h", "há 3 dias", etc. */
+function formatAge(iso: string): string {
+  const diffMs  = Date.now() - new Date(iso).getTime()
+  const minutes = Math.floor(diffMs / 60_000)
+  const hours   = Math.floor(diffMs / 3_600_000)
+  const days    = Math.floor(diffMs / 86_400_000)
+
+  if (minutes < 60) return `há ${minutes}min`
+  if (hours   < 24) return `há ${hours}h`
+  if (days    === 1) return `há 1 dia`
+  return `há ${days} dias`
+}
+
 function formatDuration(duration: Deal['duration']): string | null {
   if (duration == null) return null
   if (typeof duration === 'number') {
@@ -217,9 +230,9 @@ export function DealCard({ deal, onClick, highlighted = false }: DealCardProps) 
           </div>
         )}
 
-        {/* CTA — ver preço real no Aviasales */}
+        {/* CTA — deeplink para o Aviasales com o preço original */}
         {deal.bookingUrl && (
-          <div className="relative z-10 mt-auto border-t border-border pt-3">
+          <div className="relative z-10 mt-auto border-t border-border pt-3 space-y-2">
             <a
               href={deal.bookingUrl}
               target="_blank"
@@ -232,16 +245,17 @@ export function DealCard({ deal, onClick, highlighted = false }: DealCardProps) 
                   : 'bg-primary text-primary-foreground hover:bg-primary/90',
               )}
             >
-              Ver preço e comprar
+              Ver oferta no Aviasales
               <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
                 <path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
               </svg>
             </a>
-            {deal.status === 'UNVERIFIED' && (
-              <p className="mt-1.5 text-center text-[11px] text-muted-foreground">
-                Preço indicativo — confirme no site parceiro
-              </p>
-            )}
+            {/* Frescura + aviso de preço indicativo */}
+            <p className="text-center text-[11px] text-muted-foreground">
+              {deal.fetchedAt
+                ? `Preço encontrado ${formatAge(deal.fetchedAt)} · confirme disponibilidade`
+                : 'Preço indicativo — confirme disponibilidade no site'}
+            </p>
           </div>
         )}
       </article>

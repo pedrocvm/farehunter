@@ -1,22 +1,35 @@
 /**
  * discover-deals.ts
  *
- * Fetches real fare data from Travelpayouts for multiple origins × months,
- * using the wildcard destination feature of /v1/prices/cheap (no destination
- * parameter = cheapest ticket to every available destination).
+ * Fetches real fare data from Travelpayouts for multiple origins using two
+ * complementary endpoints:
+ *
+ *   1. /v1/prices/cheap  — cheapest cached fare per (origin, destination,
+ *      transfers) combination, for each requested month. Broad coverage, up to
+ *      7 days old.
+ *
+ *   2. /v2/prices/latest — fares found in the last 48h, up to 1000 results per
+ *      origin. Much higher volume and fresher — fills in the gaps left by (1).
+ *
+ * Both endpoints return a `link` field that is stored as `deeplink` in the DB.
+ * This is the Aviasales URL for the exact fare and must be used for clickout so
+ * that the price shown matches what the user sees on the booking site.
  *
  * What it does:
- *   1. For each origin and each month, hits the TP API
- *   2. For every destination returned, upserts: Airport, Route, Airline, FareResult
- *   3. Handles deduplication via resultHash
+ *   1. For each origin, calls /v2/prices/latest (limit 1000)
+ *   2. For each origin × month, calls /v1/prices/cheap
+ *   3. For every fare, upserts: Airport, Route, Airline, FareResult
+ *   4. Handles deduplication via resultHash
  *
  * Usage:
  *   pnpm --filter @farehunter/db exec tsx discover-deals.ts
  *
  * Optional env overrides (can be set in .env):
- *   TRAVELPAYOUTS_TOKEN   — API token
- *   DISCOVER_ORIGINS      — comma-separated IATA codes (default: GRU,OPO,LIS,CGH)
+ *   TRAVELPAYOUTS_TOKEN   — API token (required)
+ *   DISCOVER_ORIGINS      — comma-separated IATA codes (required)
  *   DISCOVER_MONTHS       — comma-separated YYYY-MM values
+ *   SKIP_CHEAP            — set to "1" to skip /v1/prices/cheap (faster, less history)
+ *   SKIP_LATEST           — set to "1" to skip /v2/prices/latest
  */
 
 import { config } from 'dotenv'
@@ -54,13 +67,17 @@ if (!ORIGINS_ENV) {
 }
 const ORIGINS = ORIGINS_ENV.split(',').map(s => s.trim().toUpperCase()).filter(Boolean)
 
-const MONTHS  = (process.env['DISCOVER_MONTHS'] ?? [
+const MONTHS = (process.env['DISCOVER_MONTHS'] ?? [
   '2026-06', '2026-07', '2026-08',
   '2026-09', '2026-10', '2026-11', '2026-12',
 ].join(',')).split(',').map(s => s.trim())
 
-const CURRENCY = 'usd'
-const BASE_URL = 'https://api.travelpayouts.com'
+const SKIP_CHEAP  = process.env['SKIP_CHEAP']  === '1'
+const SKIP_LATEST = process.env['SKIP_LATEST'] === '1'
+
+const CURRENCY    = 'usd'
+const BASE_URL    = 'https://api.travelpayouts.com'
+const AVIASALES_BASE = 'https://www.aviasales.com'
 
 // ─── Airport name map ─────────────────────────────────────────────────────────
 
@@ -79,7 +96,6 @@ type TpCityData = {
   country_code: string
 }
 
-// Map from IATA code → { name, city, country, countryCode, timezone, lat?, lon? }
 type AirportMeta = {
   name:        string
   city:        string
@@ -129,24 +145,56 @@ async function loadAirportMeta(): Promise<Map<string, AirportMeta>> {
 
 // ─── TP API types ─────────────────────────────────────────────────────────────
 
-type TpTicket = {
-  airline:          string
-  departure_at:     string
-  return_at?:       string
-  expires_at?:      string
-  price:            number
-  flight_number?:   number
-  duration?:        number
-  duration_to?:     number
-  duration_back?:   number
+/** Shape of a ticket from /v1/prices/cheap */
+type TpCheapTicket = {
+  airline:            string
+  departure_at:       string
+  return_at?:         string
+  expires_at?:        string
+  price:              number
+  flight_number?:     number
+  duration?:          number
+  duration_to?:       number
+  duration_back?:     number
   number_of_changes?: number
+  /** Relative deep-link — prepend AVIASALES_BASE to get the full URL */
+  link?:              string
 }
 
-type TpResponse = {
+type TpCheapResponse = {
   success: boolean
   currency: string
   error?:  string
-  data:    Record<string, Record<string, TpTicket>>
+  data:    Record<string, Record<string, TpCheapTicket>>
+}
+
+/** Shape of a ticket from /v2/prices/latest */
+type TpLatestTicket = {
+  origin:              string
+  destination:         string
+  origin_airport:      string
+  destination_airport: string
+  price:               number
+  airline:             string
+  flight_number:       string
+  departure_at:        string
+  return_at:           string | null
+  transfers:           number
+  return_transfers:    number
+  duration:            number
+  duration_to:         number
+  duration_back:       number
+  /** Relative deep-link — prepend AVIASALES_BASE to get the full URL */
+  link:                string
+  found_at:            string
+  expires_at:          string
+}
+
+type TpLatestResponse = {
+  success: boolean
+  data:    TpLatestTicket[]
+  currency: string
+  error?:  string
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -165,6 +213,12 @@ function resultHash(
 ): string {
   const parts = [origin, destination, airlineCode, departureAt, returnAt ?? '', String(price), 'travelpayouts']
   return createHash('sha256').update(parts.join('::')).digest('hex').slice(0, 40)
+}
+
+function buildDeeplink(link?: string | null): string | null {
+  if (!link) return null
+  // TP returns relative paths like "/search/OPO1811REC1"
+  return link.startsWith('http') ? link : `${AVIASALES_BASE}${link}`
 }
 
 // Ensure an airport row exists (uses TP metadata when available)
@@ -210,8 +264,85 @@ async function ensureRoute(origin: string, destination: string): Promise<string>
   return route.id
 }
 
-// Fetch one origin × month from TP API
-async function fetchDeals(origin: string, month: string): Promise<TpResponse | null> {
+// Upsert a single fare into the DB
+async function upsertFare(
+  origin:      string,
+  destination: string,
+  airlineCode: string,
+  tripType:    'ONE_WAY' | 'ROUND_TRIP',
+  depAt:       Date,
+  retAt:       Date | null,
+  price:       number,
+  currency:    string,
+  stops:       number,
+  durationMin: number | null,
+  expiresAt:   Date | null,
+  deeplink:    string | null,
+  fetchedAt:   Date,
+): Promise<void> {
+  const routeId = await ensureRoute(origin, destination)
+  const hash    = resultHash(origin, destination, airlineCode, depAt.toISOString(), retAt?.toISOString(), price)
+
+  await p.fareResult.upsert({
+    where:  { resultHash: hash },
+    update: {
+      price,
+      currency,
+      status:          'UNVERIFIED',
+      expiresAt,
+      durationMinutes: durationMin,
+      stops,
+      // Always refresh the deeplink and fetchedAt so stale rows get the link
+      ...(deeplink && { deeplink }),
+      fetchedAt,
+      updatedAt: new Date(),
+    },
+    create: {
+      routeId,
+      airlineCode,
+      cabinClass:      'ECONOMY',
+      tripType,
+      departureAt:     depAt,
+      returnAt:        retAt,
+      durationMinutes: durationMin,
+      stops,
+      price,
+      currency,
+      deeplink,
+      status:          'UNVERIFIED',
+      alertLevel:      'NORMAL',
+      resultHash:      hash,
+      source:          'travelpayouts',
+      fetchedAt,
+      expiresAt,
+    },
+  })
+}
+
+// ─── /v2/prices/latest ────────────────────────────────────────────────────────
+
+async function fetchLatest(origin: string): Promise<TpLatestResponse | null> {
+  // period_type=year returns the last year's fares; limit=1000 maximises coverage
+  const url = `${BASE_URL}/v2/prices/latest?origin=${origin}&currency=${CURRENCY}&limit=1000&period_type=year`
+  const res = await fetch(url, {
+    headers: { 'X-Access-Token': TOKEN! },
+    signal: AbortSignal.timeout(20_000),
+  })
+  if (!res.ok) {
+    console.warn(`  ⚠ /v2/prices/latest HTTP ${res.status} for ${origin}`)
+    return null
+  }
+  const json = await res.json() as TpLatestResponse
+  if (json.success === false) {
+    console.warn(`  ⚠ /v2/prices/latest API error for ${origin}: ${json.error ?? 'unknown'}`)
+    return null
+  }
+  return json
+}
+
+// ─── /v1/prices/cheap ────────────────────────────────────────────────────────
+
+async function fetchCheap(origin: string, month: string): Promise<TpCheapResponse | null> {
   const url = `${BASE_URL}/v1/prices/cheap?origin=${origin}&currency=${CURRENCY}&depart_date=${month}`
   const res = await fetch(url, {
     headers: { 'X-Access-Token': TOKEN! },
@@ -221,7 +352,7 @@ async function fetchDeals(origin: string, month: string): Promise<TpResponse | n
     console.warn(`  ⚠ HTTP ${res.status} for ${origin} ${month}`)
     return null
   }
-  const json = await res.json() as TpResponse
+  const json = await res.json() as TpCheapResponse
   if (!json.success) {
     console.warn(`  ⚠ API error for ${origin} ${month}: ${json.error ?? 'unknown'}`)
     return null
@@ -238,90 +369,94 @@ let totalErrors   = 0
 // Pre-load airport name metadata so stubs get real names
 await loadAirportMeta()
 
-// Get the TP adapter record so we can link fares to a sourceAdapter (optional)
-const tpAdapter = await p.sourceAdapter.findUnique({ where: { name: 'travelpayouts' } })
-
 for (const origin of ORIGINS) {
-  // Ensure origin airport exists
   await ensureAirport(origin)
 
-  for (const month of MONTHS) {
-    process.stdout.write(`  ${origin} ${month} … `)
+  // ── Pass 1: /v2/prices/latest — fresher, higher volume ──────────────────────
+  if (!SKIP_LATEST) {
+    process.stdout.write(`  ${origin} /v2/latest … `)
+    const latest = await fetchLatest(origin)
+    if (latest) {
+      const currency = latest.currency?.toUpperCase() ?? 'USD'
+      let count = 0
 
-    const response = await fetchDeals(origin, month)
-    if (!response) { console.log('skipped'); continue }
-
-    const currency = response.currency.toUpperCase()
-    let monthFares = 0
-
-    for (const [destination, transfersMap] of Object.entries(response.data)) {
-      for (const ticket of Object.values(transfersMap)) {
-        if (!ticket || typeof ticket.price !== 'number' || ticket.price <= 0) continue
-
+      for (const t of latest.data) {
+        if (!t || typeof t.price !== 'number' || t.price <= 0) continue
         totalFares++
-        monthFares++
-
+        count++
+        const destination = t.destination_airport ?? t.destination
         try {
-          // Ensure all FK dependencies exist
           await ensureAirport(destination)
-          await ensureAirline(ticket.airline)
-          const routeId = await ensureRoute(origin, destination)
+          await ensureAirline(t.airline)
 
-          const depAt  = toUtc(ticket.departure_at)
-          const retAt  = ticket.return_at ? toUtc(ticket.return_at) : null
-          const hash   = resultHash(
-            origin, destination, ticket.airline,
-            depAt.toISOString(), retAt?.toISOString(), ticket.price,
-          )
+          const depAt     = toUtc(t.departure_at)
+          const retAt     = t.return_at ? toUtc(t.return_at) : null
+          const expiresAt = t.expires_at ? toUtc(t.expires_at) : null
+          const deeplink  = buildDeeplink(t.link)
+          const stops     = t.transfers ?? 0
+          const durationMin = t.duration_to ?? t.duration ?? null
+          const fetchedAt = t.found_at ? toUtc(t.found_at) : new Date()
+          const tripType: 'ONE_WAY' | 'ROUND_TRIP' = retAt ? 'ROUND_TRIP' : 'ONE_WAY'
 
-          const tripType   = retAt ? 'ROUND_TRIP' : 'ONE_WAY'
-          const stops      = ticket.number_of_changes ?? 0
-          const durationMin = ticket.duration_to ?? ticket.duration ?? null
-          const expiresAt  = ticket.expires_at ? toUtc(ticket.expires_at) : null
-
-          await p.fareResult.upsert({
-            where:  { resultHash: hash },
-            update: {
-              price:           ticket.price,
-              currency,
-              status:          'UNVERIFIED',
-              expiresAt,
-              durationMinutes: durationMin,
-              stops,
-              updatedAt:       new Date(),
-            },
-            create: {
-              routeId,
-              airlineCode:     ticket.airline,
-              cabinClass:      'ECONOMY',
-              tripType,
-              departureAt:     depAt,
-              returnAt:        retAt,
-              durationMinutes: durationMin,
-              stops,
-              price:           ticket.price,
-              currency,
-              status:          'UNVERIFIED',
-              alertLevel:      'NORMAL',
-              resultHash:      hash,
-              source:          'travelpayouts',
-              fetchedAt:       new Date(),
-              expiresAt,
-            },
-          })
+          await upsertFare(origin, destination, t.airline, tripType,
+            depAt, retAt, t.price, currency, stops, durationMin, expiresAt, deeplink, fetchedAt)
 
           totalUpserted++
-        } catch (err) {
+        } catch {
           totalErrors++
-          // Don't log every error — just count them
         }
       }
+      console.log(`${count} fares`)
+    } else {
+      console.log('skipped')
     }
 
-    console.log(`${monthFares} deals`)
+    await new Promise(r => setTimeout(r, 400))
+  }
 
-    // Brief pause between requests to avoid hammering the API
-    await new Promise(r => setTimeout(r, 300))
+  // ── Pass 2: /v1/prices/cheap — per month, older cache but wider date range ──
+  if (!SKIP_CHEAP) {
+    for (const month of MONTHS) {
+      process.stdout.write(`  ${origin} ${month} … `)
+
+      const response = await fetchCheap(origin, month)
+      if (!response) { console.log('skipped'); continue }
+
+      const currency = response.currency.toUpperCase()
+      let monthFares = 0
+
+      for (const [destination, transfersMap] of Object.entries(response.data)) {
+        for (const ticket of Object.values(transfersMap)) {
+          if (!ticket || typeof ticket.price !== 'number' || ticket.price <= 0) continue
+
+          totalFares++
+          monthFares++
+
+          try {
+            await ensureAirport(destination)
+            await ensureAirline(ticket.airline)
+
+            const depAt     = toUtc(ticket.departure_at)
+            const retAt     = ticket.return_at ? toUtc(ticket.return_at) : null
+            const expiresAt = ticket.expires_at ? toUtc(ticket.expires_at) : null
+            const deeplink  = buildDeeplink(ticket.link)
+            const stops     = ticket.number_of_changes ?? 0
+            const durationMin = ticket.duration_to ?? ticket.duration ?? null
+            const tripType: 'ONE_WAY' | 'ROUND_TRIP' = retAt ? 'ROUND_TRIP' : 'ONE_WAY'
+
+            await upsertFare(origin, destination, ticket.airline, tripType,
+              depAt, retAt, ticket.price, currency, stops, durationMin, expiresAt, deeplink, new Date())
+
+            totalUpserted++
+          } catch {
+            totalErrors++
+          }
+        }
+      }
+
+      console.log(`${monthFares} deals`)
+      await new Promise(r => setTimeout(r, 300))
+    }
   }
 }
 

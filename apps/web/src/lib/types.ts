@@ -33,6 +33,10 @@ export type Deal = {
   status?: DealStatus
   cabinClass?: string
   baggage?: string
-  /** Affiliate booking URL — opens Aviasales/TP with the exact route + date pre-filled. */
+  /** ISO 8601 — when this price was last fetched from source. Used to show freshness. */
+  fetchedAt?: string
+  /** ISO 8601 — when this fare expires according to the source. */
+  expiresAt?: string
+  /** Affiliate booking URL — opens Aviasales with the exact fare deep-link from source. */
   bookingUrl?: string
 }

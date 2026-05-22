@@ -26,12 +26,12 @@ const CABIN_CLASS_LABEL: Record<CabinClass, string> = {
 
 // ─── Booking URL ──────────────────────────────────────────────────────────────
 //
-// Generates a Skyscanner deep-link (global coverage, no loading errors).
-// Format:  https://www.skyscanner.com/transport/flights/{FROM}/{TO}/{YYMMDD}/
-//          or …/{YYMMDD_DEP}/{YYMMDD_RET}/ for round trips.
+// Primary: uses the `deeplink` stored in the DB — the exact Aviasales URL
+// returned by Travelpayouts when the fare was first discovered. This ensures
+// the user lands on the same search that produced the price, minimising mismatch.
 //
-// Optionally wrapped via tp.media redirect when TRAVELPAYOUTS_MARKER is set
-// (Skyscanner program ID 9140 on Travelpayouts).
+// Fallback (deeplink is null): generates an Aviasales search URL for the route
+// and date. Aviasales is the correct platform since all prices come from TP.
 //
 // The MARKER is read server-side only — it never reaches the client as an
 // env variable, but it IS embedded in the booking URL stored in the Deal
@@ -41,30 +41,34 @@ const CABIN_CLASS_LABEL: Record<CabinClass, string> = {
 
 const MARKER = process.env['TRAVELPAYOUTS_MARKER']
 
-/** YYMMDD format required by Skyscanner deep links, e.g. 261118 for 2026-11-18 */
-function yymmdd(d: Date): string {
-  const yy = String(d.getUTCFullYear()).slice(-2)
-  const mm = String(d.getUTCMonth() + 1).padStart(2, '0')
+const AVIASALES_BASE = 'https://www.aviasales.com'
+
+/** DDMM format used by Aviasales search URLs, e.g. 1811 for Nov 18 */
+function ddmm(d: Date): string {
   const dd = String(d.getUTCDate()).padStart(2, '0')
-  return `${yy}${mm}${dd}`
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0')
+  return `${dd}${mm}`
 }
 
-function buildBookingUrl(
+/**
+ * Fallback booking URL — Aviasales flight search for route + dates.
+ * Used only when the fare has no stored deeplink.
+ * Optionally wrapped via tp.media affiliate redirect when MARKER is set.
+ */
+function buildFallbackUrl(
   origin:      string,
   destination: string,
   departureAt: Date,
   returnAt:    Date | null,
 ): string {
-  // One-way:    /transport/flights/OPO/REC/261118/
-  // Round-trip: /transport/flights/OPO/REC/261118/261130/
-  const depPart = yymmdd(departureAt)
-  const retPart = returnAt ? `${yymmdd(returnAt)}/` : ''
-  const base = `https://www.skyscanner.com/transport/flights/${origin}/${destination}/${depPart}/${retPart}?currency=EUR&locale=pt-BR&market=PT`
+  // Format: /search/OPO1811REC1           (one-way)
+  //         /search/OPO1811REC1REC3011OPO1 (round-trip)
+  let path = `${origin}${ddmm(departureAt)}${destination}1`
+  if (returnAt) path += `${destination}${ddmm(returnAt)}${origin}1`
 
+  const base = `${AVIASALES_BASE}/search/${path}`
   if (!MARKER) return base
-
-  // Skyscanner program on Travelpayouts = 9140
-  return `https://tp.media/r?marker=${MARKER}&p=9140&u=${encodeURIComponent(base)}`
+  return `https://tp.media/r?marker=${MARKER}&p=4114&u=${encodeURIComponent(base)}`
 }
 
 // ─── Main mapper ──────────────────────────────────────────────────────────────
@@ -93,6 +97,16 @@ export function fareResultToDeal(
   const originCC        = originAirport?.countryCode
   const destCC          = destAirport?.countryCode
 
+  // Booking URL: prefer the exact deeplink stored from source (Aviasales/TP).
+  // Fall back to a generated Aviasales search URL only when deeplink is absent.
+  const bookingUrl = fare.deeplink
+    ?? buildFallbackUrl(
+         fare.route.originCode,
+         fare.route.destinationCode,
+         fare.departureAt,
+         fare.returnAt ?? null,
+       )
+
   return {
     id:          fare.id,
     origin:      fare.route.originCode,
@@ -111,12 +125,9 @@ export function fareResultToDeal(
     status:      fare.status,
     cabinClass:  CABIN_CLASS_LABEL[fare.cabinClass],
     baggage:     fare.includedBagKg != null ? `${fare.includedBagKg} kg` : undefined,
-    bookingUrl:  buildBookingUrl(
-      fare.route.originCode,
-      fare.route.destinationCode,
-      fare.departureAt,
-      fare.returnAt ?? null,
-    ),
+    fetchedAt:   fare.fetchedAt.toISOString(),
+    ...(fare.expiresAt && { expiresAt: fare.expiresAt.toISOString() }),
+    bookingUrl,
     ...(fare.opportunityScore != null && { opportunityScore: fare.opportunityScore }),
     ...(fare.confidenceScore  != null && { confidenceScore:  fare.confidenceScore  }),
     ...(fare.personalFitScore != null && { personalFitScore: fare.personalFitScore }),
