@@ -96,26 +96,26 @@ export function DealCard({ deal, onClick, highlighted = false }: DealCardProps) 
     deal.personalFitScore != null
 
   return (
-    <Link
-      href={`/deals/${deal.id}`}
-      {...(onClick !== undefined && { onClick })}
-      className="group block focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+    <article
+      className={cn(
+        'group relative flex h-full flex-col gap-3 rounded-lg border bg-card p-5 shadow-sm',
+        'transition-all hover:shadow-md',
+        !highlighted && 'border-border hover:border-foreground/25',
+        highlighted && [
+          'border-emerald-400/70',
+          'shadow-[0_0_0_1px_theme(colors.emerald.200),0_4px_12px_theme(colors.emerald.100)]',
+          'hover:border-emerald-500 hover:shadow-[0_0_0_1px_theme(colors.emerald.300),0_6px_20px_theme(colors.emerald.150)]',
+        ],
+        deal.status === 'EXPIRED' && 'opacity-60',
+      )}
     >
-      <article
-        className={cn(
-          'relative flex h-full flex-col gap-3 rounded-lg border bg-card p-5 shadow-sm',
-          'transition-all group-hover:shadow-md',
-          // estado padrão
-          !highlighted && 'border-border group-hover:border-foreground/25',
-          // estado destacado — borda verde suave + glow
-          highlighted && [
-            'border-emerald-400/70',
-            'shadow-[0_0_0_1px_theme(colors.emerald.200),0_4px_12px_theme(colors.emerald.100)]',
-            'group-hover:border-emerald-500 group-hover:shadow-[0_0_0_1px_theme(colors.emerald.300),0_6px_20px_theme(colors.emerald.150)]',
-          ],
-          deal.status === 'EXPIRED' && 'opacity-60',
-        )}
-      >
+      {/* Stretched background link — covers the whole card except the booking button */}
+      <Link
+        href={`/deals/${deal.id}`}
+        {...(onClick !== undefined && { onClick })}
+        aria-label={`Ver detalhes: ${deal.originCity ?? deal.origin} → ${deal.destinationCity ?? deal.destination}`}
+        className="absolute inset-0 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      />
         {/* Chip "Abaixo da meta" — visível só no estado destacado */}
         {highlighted && (
           <div className="absolute -top-3 left-4">
@@ -219,7 +219,7 @@ export function DealCard({ deal, onClick, highlighted = false }: DealCardProps) 
 
         {/* CTA — ver preço real no Aviasales */}
         {deal.bookingUrl && (
-          <div className="mt-auto border-t border-border pt-3">
+          <div className="relative z-10 mt-auto border-t border-border pt-3">
             <a
               href={deal.bookingUrl}
               target="_blank"
@@ -245,6 +245,5 @@ export function DealCard({ deal, onClick, highlighted = false }: DealCardProps) 
           </div>
         )}
       </article>
-    </Link>
   )
 }

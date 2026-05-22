@@ -26,9 +26,12 @@ const CABIN_CLASS_LABEL: Record<CabinClass, string> = {
 
 // ─── Booking URL ──────────────────────────────────────────────────────────────
 //
-// Generates an Aviasales deep-link with the Travelpayouts affiliate marker.
-// Format:  https://www.aviasales.com/search/{FROM}{DDMM}{TO}{PAX}
-//          Wrapped via tp.media redirect when TRAVELPAYOUTS_MARKER is set.
+// Generates a Skyscanner deep-link (global coverage, no loading errors).
+// Format:  https://www.skyscanner.com/transport/flights/{FROM}/{TO}/{YYMMDD}/
+//          or …/{YYMMDD_DEP}/{YYMMDD_RET}/ for round trips.
+//
+// Optionally wrapped via tp.media redirect when TRAVELPAYOUTS_MARKER is set
+// (Skyscanner program ID 9140 on Travelpayouts).
 //
 // The MARKER is read server-side only — it never reaches the client as an
 // env variable, but it IS embedded in the booking URL stored in the Deal
@@ -38,10 +41,12 @@ const CABIN_CLASS_LABEL: Record<CabinClass, string> = {
 
 const MARKER = process.env['TRAVELPAYOUTS_MARKER']
 
-function ddmm(d: Date): string {
-  const dd = String(d.getUTCDate()).padStart(2, '0')
+/** YYMMDD format required by Skyscanner deep links, e.g. 261118 for 2026-11-18 */
+function yymmdd(d: Date): string {
+  const yy = String(d.getUTCFullYear()).slice(-2)
   const mm = String(d.getUTCMonth() + 1).padStart(2, '0')
-  return `${dd}${mm}`
+  const dd = String(d.getUTCDate()).padStart(2, '0')
+  return `${yy}${mm}${dd}`
 }
 
 function buildBookingUrl(
@@ -50,16 +55,16 @@ function buildBookingUrl(
   departureAt: Date,
   returnAt:    Date | null,
 ): string {
-  // One-way: OPO1508REC1
-  // Round:   OPO1508REC1REC2208OPO1
-  let path = `${origin}${ddmm(departureAt)}${destination}1`
-  if (returnAt) path += `${destination}${ddmm(returnAt)}${origin}1`
-
-  const base = `https://www.aviasales.com/search/${path}`
+  // One-way:    /transport/flights/OPO/REC/261118/
+  // Round-trip: /transport/flights/OPO/REC/261118/261130/
+  const depPart = yymmdd(departureAt)
+  const retPart = returnAt ? `${yymmdd(returnAt)}/` : ''
+  const base = `https://www.skyscanner.com/transport/flights/${origin}/${destination}/${depPart}/${retPart}?currency=EUR&locale=pt-BR&market=PT`
 
   if (!MARKER) return base
 
-  return `https://tp.media/r?marker=${MARKER}&p=4114&u=${encodeURIComponent(base)}`
+  // Skyscanner program on Travelpayouts = 9140
+  return `https://tp.media/r?marker=${MARKER}&p=9140&u=${encodeURIComponent(base)}`
 }
 
 // ─── Main mapper ──────────────────────────────────────────────────────────────

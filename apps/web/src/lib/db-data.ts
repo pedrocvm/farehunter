@@ -18,14 +18,18 @@ import type { Deal } from '@/lib/types'
 // ─── Filter contract ──────────────────────────────────────────────────────────
 
 export type DealFilters = {
-  origin?:       string      // IATA code, exact match
-  origins?:      string[]    // multiple origins (OR)
-  destination?:  string      // IATA code, exact match
-  maxPrice?:     number      // inclusive upper bound
-  status?:       FareStatus  // enum exact match
-  minScore?:     number      // opportunityScore >= minScore
-  limit?:        number      // default 500
-  offset?:       number      // default 0
+  origin?:        string      // IATA code, exact match
+  origins?:       string[]    // multiple origins (OR)
+  destination?:   string      // IATA code, exact match
+  departureFrom?: string      // YYYY-MM-DD inclusive lower bound for departureAt
+  departureTo?:   string      // YYYY-MM-DD inclusive upper bound for departureAt
+  returnFrom?:    string      // YYYY-MM-DD inclusive lower bound for returnAt
+  returnTo?:      string      // YYYY-MM-DD inclusive upper bound for returnAt
+  maxPrice?:      number      // inclusive upper bound
+  status?:        FareStatus  // enum exact match
+  minScore?:      number      // opportunityScore >= minScore
+  limit?:         number      // default 10_000
+  offset?:        number      // default 0
 }
 
 export type DealsPage = {
@@ -52,8 +56,27 @@ function buildWhere(filters: DealFilters): Prisma.FareResultWhereInput {
 
   if (filters.destination) routeWhere.destinationCode = filters.destination
 
+  // Date range helpers — interpret YYYY-MM-DD strings as UTC day boundaries
+  const departureCond: Prisma.DateTimeFilter | undefined =
+    (filters.departureFrom || filters.departureTo)
+      ? {
+          ...(filters.departureFrom && { gte: new Date(filters.departureFrom + 'T00:00:00.000Z') }),
+          ...(filters.departureTo   && { lte: new Date(filters.departureTo   + 'T23:59:59.999Z') }),
+        }
+      : undefined
+
+  const returnCond: Prisma.DateTimeNullableFilter | undefined =
+    (filters.returnFrom || filters.returnTo)
+      ? {
+          ...(filters.returnFrom && { gte: new Date(filters.returnFrom + 'T00:00:00.000Z') }),
+          ...(filters.returnTo   && { lte: new Date(filters.returnTo   + 'T23:59:59.999Z') }),
+        }
+      : undefined
+
   return {
     ...(Object.keys(routeWhere).length > 0 && { route: routeWhere }),
+    ...(departureCond  && { departureAt: departureCond }),
+    ...(returnCond     && { returnAt:    returnCond }),
     ...(filters.maxPrice != null && { price: { lte: filters.maxPrice } }),
     ...(filters.status             && { status: filters.status }),
     ...(filters.minScore != null   && { opportunityScore: { gte: filters.minScore } }),
