@@ -1,11 +1,13 @@
 'use client'
 
 import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useRouter, usePathname } from 'next/navigation'
 import type { Deal, DealStatus } from '@/lib/types'
 import { DealCard } from '@/components/deal-card'
 import { DealModal } from '@/components/deal-modal'
 import { statusLabel } from '@/components/deal-status-badge'
 import { AirportCombobox, isCountryValue, countryValueCC } from '@/components/airport-combobox'
+import { COUNTRY_PT } from '@/lib/country-names'
 import { useCurrency } from '@/contexts/currency-context'
 import { convertAmount } from '@/lib/currency'
 import { cn } from '@/lib/utils'
@@ -17,7 +19,9 @@ import { loadSettings } from '@/components/settings-form'
 const PAGE_SIZE = 12
 
 const ALL_STATUSES: DealStatus[] = [
-  'ACTIVE', 'EXPIRED', 'UNVERIFIED', 'REVALIDATED',
+  'CANDIDATE', 'VERIFIED', 'STALE', 'EXPIRED', 'INCONSISTENT',
+  // legacy values still accepted for older rows
+  'ACTIVE', 'UNVERIFIED', 'REVALIDATED',
   'POSSIBLE_ERROR', 'LOW_CONFIDENCE', 'NEEDS_REVIEW',
 ]
 
@@ -69,6 +73,16 @@ const EMPTY_FILTERS: Filters = {
 
 function unique<T>(arr: T[]): T[] { return [...new Set(arr)] }
 
+/** Resolve a raw filter value to a human-readable label. */
+function filterLabel(value: string): string {
+  if (!value) return ''
+  if (isCountryValue(value)) {
+    const cc = countryValueCC(value)
+    return COUNTRY_PT[cc] ?? cc
+  }
+  return value
+}
+
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -86,8 +100,10 @@ const fieldCls =
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-export function DashboardClient({ deals }: { deals: Deal[] }) {
+export function DashboardClient({ deals, oneWay = false }: { deals: Deal[]; oneWay?: boolean }) {
   const { currency, rates } = useCurrency()
+  const router   = useRouter()
+  const pathname = usePathname()
 
   const [filters, setFilters]         = useUrlState<Filters>(EMPTY_FILTERS)
   const [selectedDeal, setSelectedDeal] = useState<Deal | null>(null)
@@ -295,6 +311,34 @@ export function DashboardClient({ deals }: { deals: Deal[] }) {
         </div>
       </div>
 
+      {/* ── Trip-type toggle ─────────────────────────────────────────────────── */}
+      <div className="flex items-center gap-1 rounded-lg border border-border bg-muted p-1 w-fit">
+        <button
+          type="button"
+          onClick={() => router.push(pathname)}
+          className={cn(
+            'rounded-md px-4 py-1.5 text-sm font-medium transition-colors',
+            !oneWay
+              ? 'bg-background text-foreground shadow-sm'
+              : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          ✈️ Ida e volta
+        </button>
+        <button
+          type="button"
+          onClick={() => router.push(`${pathname}?oneway=1`)}
+          className={cn(
+            'rounded-md px-4 py-1.5 text-sm font-medium transition-colors',
+            oneWay
+              ? 'bg-background text-foreground shadow-sm'
+              : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          → Só ida
+        </button>
+      </div>
+
       {/* ── Toolbar: count + sort + price target ─────────────────────────────── */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 
@@ -409,12 +453,12 @@ type Suggestion = { label: string; action: string; field: keyof Filters }
 
 function buildSuggestions(filters: Filters): Suggestion[] {
   return [
-    filters.maxPrice    && { label: `Preço máximo pode ser muito restritivo.`,              action: 'Remover limite de preço',  field: 'maxPrice'    as keyof Filters },
-    filters.minScore    && { label: `Score mínimo de ${filters.minScore} filtra muito.`,    action: 'Reduzir score mínimo',      field: 'minScore'    as keyof Filters },
-    filters.destination && { label: `Destino "${filters.destination}" limita resultados.`,  action: 'Ver qualquer destino',      field: 'destination' as keyof Filters },
-    filters.origin      && { label: `Origem "${filters.origin}" pode não ter voos.`,        action: 'Remover filtro de origem',  field: 'origin'      as keyof Filters },
-    filters.status      && { label: `Status "${statusLabel(filters.status as DealStatus)}" reduz as opções.`, action: 'Ver todos os status', field: 'status' as keyof Filters },
-    filters.cabinClass  && { label: `Classe "${filters.cabinClass}" tem menos voos.`,       action: 'Ver todas as classes',      field: 'cabinClass'  as keyof Filters },
+    filters.maxPrice    && { label: `Preço máximo pode ser muito restritivo.`,                              action: 'Remover limite de preço',   field: 'maxPrice'    as keyof Filters },
+    filters.minScore    && { label: `Score mínimo de ${filters.minScore} filtra muito.`,                    action: 'Reduzir score mínimo',       field: 'minScore'    as keyof Filters },
+    filters.destination && { label: `Destino "${filterLabel(filters.destination)}" limita resultados.`,     action: 'Ver qualquer destino',       field: 'destination' as keyof Filters },
+    filters.origin      && { label: `Origem "${filterLabel(filters.origin)}" pode não ter voos no cache.`,  action: 'Remover filtro de origem',   field: 'origin'      as keyof Filters },
+    filters.status      && { label: `Status "${statusLabel(filters.status as DealStatus)}" reduz as opções.`, action: 'Ver todos os status',     field: 'status'      as keyof Filters },
+    filters.cabinClass  && { label: `Classe "${filters.cabinClass}" tem menos voos.`,                       action: 'Ver todas as classes',       field: 'cabinClass'  as keyof Filters },
   ].filter(Boolean).slice(0, 3) as Suggestion[]
 }
 
@@ -424,9 +468,34 @@ type EmptyFilteredProps = {
   onClearField:  (field: keyof Filters) => void
 }
 
+/** Build a /search/results URL for a live search given the current filters. */
+function buildLiveSearchUrl(filters: Filters): string | null {
+  // Need at least origin or destination to make a useful search
+  if (!filters.origin && !filters.destination) return null
+
+  const today = new Date().toISOString().slice(0, 10)
+  const in3m  = (() => { const d = new Date(); d.setUTCMonth(d.getUTCMonth() + 3); return d.toISOString().slice(0, 10) })()
+
+  // Country values can't be passed directly to results page — redirect to search form
+  if (isCountryValue(filters.origin) || isCountryValue(filters.destination)) {
+    const p = new URLSearchParams({ mode: 'anywhere' })
+    if (filters.origin && !isCountryValue(filters.origin)) p.set('origin', filters.origin)
+    return `/search?${p.toString()}`
+  }
+
+  const p = new URLSearchParams({ departureFrom: today, departureTo: in3m })
+  if (filters.origin)      p.set('origin',      filters.origin)
+  if (filters.destination) p.set('destination', filters.destination)
+  return `/search/results?${p.toString()}`
+}
+
 function EmptyFiltered({ filters, onClear, onClearField }: EmptyFilteredProps) {
   const hasFilters  = Object.values(filters).some(Boolean)
   const suggestions = buildSuggestions(filters)
+  const liveUrl     = buildLiveSearchUrl(filters)
+
+  const destLabel   = filters.destination ? filterLabel(filters.destination) : null
+  const originLabel = filters.origin      ? filterLabel(filters.origin)      : null
 
   if (!hasFilters) {
     return (
@@ -448,10 +517,39 @@ function EmptyFiltered({ filters, onClear, onClearField }: EmptyFilteredProps) {
           stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7" /><path d="m16.5 16.5 4 4" /><path d="m8.5 8.5 5 5m0-5-5 5" />
         </svg>
+
         <div className="space-y-1">
-          <p className="text-base font-semibold">Nenhuma oferta com os filtros aplicados.</p>
-          <p className="text-sm text-muted-foreground">Ajuste um dos filtros abaixo para ampliar os resultados.</p>
+          <p className="text-base font-semibold">Nenhuma oferta no cache com estes filtros.</p>
+          <p className="text-sm text-muted-foreground">
+            O radar cobre rotas europeias pré-configuradas. Para destinos como o Brasil, EUA ou outros intercontinentais, usa a busca ao vivo.
+          </p>
         </div>
+
+        {/* Live search CTA — shown when origin/destination are set */}
+        {liveUrl && (filters.destination || filters.origin) && (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-left dark:border-emerald-800 dark:bg-emerald-950/30">
+            <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">
+              🔍 Buscar ao vivo
+            </p>
+            <p className="mt-1 text-sm text-emerald-700 dark:text-emerald-400">
+              {originLabel && destLabel
+                ? `Pesquisar voos de ${originLabel} para ${destLabel} em tempo real via Travelpayouts (TAP, LATAM, Iberia, EasyJet e mais).`
+                : originLabel
+                ? `Pesquisar voos partindo de ${originLabel} em tempo real.`
+                : `Pesquisar voos para ${destLabel} em tempo real.`}
+            </p>
+            <a
+              href={liveUrl}
+              className="mt-3 inline-flex items-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700"
+            >
+              Buscar agora
+              <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
+                <path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </a>
+          </div>
+        )}
+
         {suggestions.length > 0 && (
           <ul className="space-y-2 text-left">
             {suggestions.map((s) => (
@@ -468,6 +566,7 @@ function EmptyFiltered({ filters, onClear, onClearField }: EmptyFilteredProps) {
             ))}
           </ul>
         )}
+
         <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
           <button
             type="button"

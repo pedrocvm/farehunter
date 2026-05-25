@@ -1,11 +1,17 @@
 import { Suspense } from 'react'
-import { getDeals } from '@/lib/data'
+import { getRoundTripDeals, getOneWayDeals } from '@/lib/data'
 import { DashboardClient } from '@/components/dashboard-client'
 
 export const dynamic = 'force-dynamic'
 
-export default async function DashboardPage() {
-  const deals = await getDeals()
+interface Props {
+  searchParams: Promise<{ oneway?: string }>
+}
+
+export default async function DashboardPage({ searchParams }: Props) {
+  const params  = await searchParams
+  const oneWay  = params.oneway === '1'
+  const deals   = oneWay ? await getOneWayDeals() : await getRoundTripDeals()
 
   return (
     <div className="space-y-2">
@@ -18,7 +24,7 @@ export default async function DashboardPage() {
 
       {/* Suspense é obrigatório no App Router quando o filho usa useSearchParams() */}
       <Suspense>
-        <DashboardClient deals={deals} />
+        <DashboardClient deals={deals} oneWay={oneWay} />
       </Suspense>
     </div>
   )

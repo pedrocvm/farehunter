@@ -29,7 +29,10 @@ import { getDealsFromDb } from '@/lib/db-data'
 // ─── Query param schema ───────────────────────────────────────────────────────
 
 const FARE_STATUSES = [
-  'ACTIVE', 'EXPIRED', 'UNVERIFIED', 'REVALIDATED',
+  // Lifecycle
+  'CANDIDATE', 'VERIFIED', 'STALE', 'EXPIRED', 'INCONSISTENT',
+  // Legacy values still accepted for older rows
+  'ACTIVE', 'UNVERIFIED', 'REVALIDATED',
   'POSSIBLE_ERROR', 'LOW_CONFIDENCE', 'NEEDS_REVIEW',
 ] as const
 

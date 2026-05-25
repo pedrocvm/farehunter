@@ -3,8 +3,14 @@
 // Quando a API real estiver pronta, apenas data.ts muda; os tipos permanecem.
 
 export type DealStatus =
+  // Lifecycle (current)
+  | 'CANDIDATE'        // freshly discovered, not yet verified at source
+  | 'VERIFIED'         // confirmed at source recently
+  | 'STALE'            // verification window passed
+  | 'EXPIRED'          // confirmed dead at source / timed out
+  | 'INCONSISTENT'     // price drifted ≥10% on recheck
+  // Legacy / auxiliary (kept for compat)
   | 'ACTIVE'
-  | 'EXPIRED'
   | 'UNVERIFIED'
   | 'REVALIDATED'
   | 'POSSIBLE_ERROR'
@@ -37,6 +43,16 @@ export type Deal = {
   fetchedAt?: string
   /** ISO 8601 — when this fare expires according to the source. */
   expiresAt?: string
-  /** Affiliate booking URL — opens Aviasales with the exact fare deep-link from source. */
+  /** Primary booking URL — Ryanair for FR fares, Skyscanner for TP fares. */
   bookingUrl?: string
+  /** Booking URL for the return leg (only present on virtual ROUND_TRIP deals). */
+  returnBookingUrl?: string
+  /** Direct airline website URL (secondary option — may not be pre-filled with dates). */
+  altBookingUrl?: string
+  /** IATA airline code, e.g. "UX", "G3". Used for display names and direct links. */
+  airlineCode?: string
+  /** Source adapter that found this fare: 'ryanair' | 'travelpayouts' | 'mock' etc. */
+  source?: string
+  /** ONE_WAY or ROUND_TRIP */
+  tripType?: string
 }

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { ScoreBadge } from '@/components/score-badge'
 import { useCurrency } from '@/contexts/currency-context'
+import { airlineDisplayName } from '@/lib/booking-urls'
 import type { Deal, DealStatus } from '@/lib/types'
 
 // Re-exporta Deal para que importações existentes de '@/components/deal-card'
@@ -70,6 +71,18 @@ function AlertBadge({ status, confidenceScore }: { status?: DealStatus; confiden
         expirada
       </span>
     )
+  if (status === 'INCONSISTENT')
+    return (
+      <span className="shrink-0 rounded-full bg-orange-100 px-2.5 py-1 text-xs font-medium text-orange-700">
+        preço mudou
+      </span>
+    )
+  if (status === 'STALE')
+    return (
+      <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-700">
+        desactualizada
+      </span>
+    )
   if (status === 'POSSIBLE_ERROR' || status === 'NEEDS_REVIEW')
     return (
       <span className="shrink-0 rounded-full bg-orange-100 px-2.5 py-1 text-xs font-medium text-orange-700">
@@ -82,10 +95,11 @@ function AlertBadge({ status, confidenceScore }: { status?: DealStatus; confiden
         baixa confiança
       </span>
     )
-  if (status === 'UNVERIFIED')
+  // CANDIDATE (or legacy UNVERIFIED) — discovered but not yet confirmed
+  if (status === 'CANDIDATE' || status === 'UNVERIFIED')
     return (
       <span className="shrink-0 rounded-full bg-blue-100 px-2.5 py-1 text-xs font-medium text-blue-700">
-        preço indicativo
+        a verificar
       </span>
     )
   return null
@@ -169,20 +183,31 @@ export function DealCard({ deal, onClick, highlighted = false }: DealCardProps) 
         </header>
 
         {/* Preço: hierarquia visual principal */}
-        <div className="flex items-baseline gap-1.5">
-          <span
-            className={cn(
-              'text-3xl font-extrabold tracking-tight',
-              highlighted && 'text-emerald-700',
-            )}
-          >
-            {formatPrice(deal.price, deal.currency)}
-          </span>
-          {deal.cabinClass && (
-            <span className="ml-1 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-              {deal.cabinClass}
+        <div className="flex items-end gap-2">
+          <div className="flex items-baseline gap-1.5">
+            <span
+              className={cn(
+                'text-3xl font-extrabold tracking-tight',
+                highlighted && 'text-emerald-700',
+              )}
+            >
+              {formatPrice(deal.price, deal.currency)}
             </span>
-          )}
+            {deal.cabinClass && (
+              <span className="ml-1 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                {deal.cabinClass}
+              </span>
+            )}
+          </div>
+          {/* Trip type label — always visible to avoid price ambiguity */}
+          <span className={cn(
+            'mb-0.5 rounded px-2 py-0.5 text-xs font-medium',
+            deal.tripType === 'ROUND_TRIP'
+              ? 'bg-blue-100 text-blue-700'
+              : 'bg-slate-100 text-slate-600',
+          )}>
+            {deal.tripType === 'ROUND_TRIP' ? 'ida + volta' : 'só ida'}
+          </span>
         </div>
 
         {/* Linha secundária: companhia + escalas + duração */}
@@ -200,18 +225,17 @@ export function DealCard({ deal, onClick, highlighted = false }: DealCardProps) 
 
         {/* Datas */}
         <div className="flex items-center gap-2 text-sm">
+          <span className="text-xs text-muted-foreground">Ida:</span>
           <span className="rounded-md bg-muted px-2 py-1 font-medium">
             {formatDate(deal.departureAt)}
           </span>
-          {deal.returnAt ? (
+          {deal.returnAt && (
             <>
-              <span aria-hidden="true" className="text-muted-foreground">→</span>
+              <span className="text-xs text-muted-foreground">Volta:</span>
               <span className="rounded-md bg-muted px-2 py-1 font-medium">
                 {formatDate(deal.returnAt)}
               </span>
             </>
-          ) : (
-            <span className="text-xs text-muted-foreground">somente ida</span>
           )}
         </div>
 
@@ -230,31 +254,96 @@ export function DealCard({ deal, onClick, highlighted = false }: DealCardProps) 
           </div>
         )}
 
-        {/* CTA — deeplink para o Aviasales com o preço original */}
+        {/* CTA — booking buttons */}
         {deal.bookingUrl && (
           <div className="relative z-10 mt-auto border-t border-border pt-3 space-y-2">
-            <a
-              href={deal.bookingUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className={cn(
-                'flex w-full items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition-colors',
-                highlighted
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                  : 'bg-primary text-primary-foreground hover:bg-primary/90',
-              )}
-            >
-              Ver oferta no Aviasales
-              <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
-                <path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            </a>
-            {/* Frescura + aviso de preço indicativo */}
+            {deal.tripType === 'ROUND_TRIP' && deal.returnBookingUrl ? (
+              /* Ryanair round trip: two legs sold separately */
+              <div className="flex gap-2">
+                <a
+                  href={deal.bookingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className={cn(
+                    'flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-semibold transition-colors',
+                    highlighted
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      : 'bg-primary text-primary-foreground hover:bg-primary/90',
+                  )}
+                >
+                  Reservar ida
+                  <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden>
+                    <path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>
+                </a>
+                <a
+                  href={deal.returnBookingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className={cn(
+                    'flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-semibold transition-colors',
+                    highlighted
+                      ? 'bg-emerald-500 text-white hover:bg-emerald-600'
+                      : 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
+                  )}
+                >
+                  Reservar volta
+                  <svg width="11" height="11" viewBox="0 0 14 14" fill="none" aria-hidden>
+                    <path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>
+                </a>
+              </div>
+            ) : (
+              /* Primary booking button */
+              <a
+                href={deal.bookingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className={cn(
+                  'flex w-full items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition-colors',
+                  highlighted
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'bg-primary text-primary-foreground hover:bg-primary/90',
+                )}
+              >
+                {deal.source === 'ryanair' ? 'Reservar no Ryanair'
+                  : deal.source === 'wizzair' ? 'Reservar na Wizz Air'
+                  : deal.source === 'tap' ? 'Reservar na TAP'
+                  : 'Buscar no Skyscanner'}
+                <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
+                  <path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+              </a>
+            )}
+
+            {/* Direct airline link (secondary) — only for non-Ryanair TP fares */}
+            {deal.altBookingUrl && deal.source !== 'ryanair' && (
+              <a
+                href={deal.altBookingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="flex w-full items-center justify-center gap-1.5 rounded-md border border-border px-4 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+              >
+                {deal.airlineCode
+                  ? `ou direto na ${airlineDisplayName(deal.airlineCode)}`
+                  : 'ou site da companhia aérea'}
+                <svg width="10" height="10" viewBox="0 0 14 14" fill="none" aria-hidden>
+                  <path d="M2 7h10M8 3l4 4-4 4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+              </a>
+            )}
+
+            {/* Freshness disclaimer */}
             <p className="text-center text-[11px] text-muted-foreground">
-              {deal.fetchedAt
-                ? `Preço encontrado ${formatAge(deal.fetchedAt)} · confirme disponibilidade`
-                : 'Preço indicativo — confirme disponibilidade no site'}
+              {deal.tripType === 'ROUND_TRIP' && deal.returnBookingUrl
+                ? 'Reservar cada trecho separadamente · preço total combinado'
+                : deal.fetchedAt
+                  ? `Verificado ${formatAge(deal.fetchedAt)} · confirme antes de comprar`
+                  : 'Confirme disponibilidade antes de comprar'}
             </p>
           </div>
         )}

@@ -9,9 +9,9 @@
  */
 
 import { NextResponse } from 'next/server'
-import { getDeals } from '@/lib/data'
+import { getRoundTripDeals } from '@/lib/data'
 
 export async function GET() {
-  const deals = await getDeals()
+  const deals = await getRoundTripDeals()
   return NextResponse.json(deals)
 }

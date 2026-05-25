@@ -26,10 +26,17 @@ enum TripType {
 }
 
 enum FareStatus {
-  ACTIVE
-  EXPIRED
-  UNVERIFIED
-  REVALIDATED
+  // Lifecycle (primary states)
+  CANDIDATE       // freshly discovered by scraping; not yet verified at source
+  VERIFIED        // confirmed at source within the verification window
+  STALE           // verification window passed; needs revalidation
+  EXPIRED         // verification failed — fare no longer exists at source
+  INCONSISTENT    // verification returned a different price (changed too much)
+
+  // Legacy / auxiliary states (kept for compat — being phased out)
+  ACTIVE          // legacy: equivalent to VERIFIED
+  UNVERIFIED      // legacy: equivalent to CANDIDATE
+  REVALIDATED     // legacy: equivalent to VERIFIED after re-check
   POSSIBLE_ERROR
   LOW_CONFIDENCE
   NEEDS_REVIEW
@@ -328,7 +335,7 @@ model FareResult {
   fees            Decimal?   @db.Decimal(10, 2)
   includedBagKg   Int?
   deeplink        String?
-  status          FareStatus @default(UNVERIFIED)
+  status          FareStatus @default(CANDIDATE)
   alertLevel      AlertLevel @default(NORMAL)
   resultHash      String     @unique
   source          String
@@ -344,6 +351,22 @@ model FareResult {
   expiryRiskScore  Float?
   travelFriction   Float?
 
+  // ─── Lifecycle (verifier engine) ──────────────────────────────────────────
+  /** Last successful re-check at source (kept in sync with verifiedAt) */
+  lastVerifiedAt        DateTime?
+  /** When the verifier should re-check this fare. Score-based schedule. */
+  nextVerificationAt    DateTime?
+  /** How many times this fare has been re-checked at source */
+  verificationCount     Int      @default(0)
+  /** How many times the price has changed across re-checks */
+  priceChangedCount     Int      @default(0)
+  /** Last observed price at re-check (may differ from `price` for INCONSISTENT) */
+  lastVerificationPrice Decimal? @db.Decimal(10, 2)
+  /** Raw adapter payload for debugging / replay */
+  rawPayload            Json?
+  /** Human-readable reason for current classification */
+  classificationReason  String?
+
   route   Route         @relation(fields: [routeId], references: [id])
   job     SearchJob?    @relation(fields: [jobId], references: [id])
   airline Airline       @relation(fields: [airlineCode], references: [iataCode])
@@ -355,11 +378,34 @@ model FareResult {
   feedbacks          UserFeedback[]
   silentRejections   SilentRejection[]
   notificationEvents NotificationEvent[]
+  stateChanges       FareStateChange[]
 
   @@index([routeId, departureAt, price])
   @@index([status, alertLevel])
   @@index([fetchedAt])
+  /** Verifier queue index — picks up everything due for re-check */
+  @@index([nextVerificationAt, status])
+  /** Used by reaper to find stale candidates */
+  @@index([status, lastVerifiedAt])
   @@map("fare_results")
+}
+
+/// Audit trail of every status / price transition for a FareResult.
+/// Powers the "why was this classified as X?" view + retrospective debugging.
+model FareStateChange {
+  id           String     @id @default(cuid())
+  fareResultId String
+  fromStatus   FareStatus?
+  toStatus     FareStatus
+  fromPrice    Decimal?   @db.Decimal(10, 2)
+  toPrice      Decimal?   @db.Decimal(10, 2)
+  reason       String
+  changedAt    DateTime   @default(now())
+
+  fareResult FareResult @relation(fields: [fareResultId], references: [id], onDelete: Cascade)
+
+  @@index([fareResultId, changedAt])
+  @@map("fare_state_changes")
 }
 
 model FareSegment {

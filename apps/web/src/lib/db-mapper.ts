@@ -9,6 +9,7 @@
 import type { FareResult, Route, Airline, CabinClass } from '@farehunter/db'
 import type { AirportOption } from '@/lib/airport-types'
 import type { Deal } from '@/lib/types'
+import { buildSkyscannerUrl, buildDirectAirlineUrl } from '@/lib/booking-urls'
 
 // Payload type returned by Prisma when route + airline are included.
 export type FareResultRow = FareResult & {
@@ -26,50 +27,14 @@ const CABIN_CLASS_LABEL: Record<CabinClass, string> = {
 
 // ─── Booking URL ──────────────────────────────────────────────────────────────
 //
-// Primary: uses the `deeplink` stored in the DB — the exact Aviasales URL
-// returned by Travelpayouts when the fare was first discovered. This ensures
-// the user lands on the same search that produced the price, minimising mismatch.
+// Source-specific strategy:
+//   ryanair      → deeplink stored by the adapter (ryanair.com) — always direct
+//   travelpayouts → Skyscanner deeplink (IATA-based, works in PT + BR)
+//                   Aviasales is geo-blocked in Portugal and Brazil.
 //
-// Fallback (deeplink is null): generates an Aviasales search URL for the route
-// and date. Aviasales is the correct platform since all prices come from TP.
-//
-// The MARKER is read server-side only — it never reaches the client as an
-// env variable, but it IS embedded in the booking URL stored in the Deal
-// object (which is serialised into the RSC payload). The marker is an
-// affiliate identifier designed to appear in URLs; the real secret is the
-// API TOKEN which is never included here.
-
-const MARKER = process.env['TRAVELPAYOUTS_MARKER']
-
-const AVIASALES_BASE = 'https://www.aviasales.com'
-
-/** DDMM format used by Aviasales search URLs, e.g. 1811 for Nov 18 */
-function ddmm(d: Date): string {
-  const dd = String(d.getUTCDate()).padStart(2, '0')
-  const mm = String(d.getUTCMonth() + 1).padStart(2, '0')
-  return `${dd}${mm}`
-}
-
-/**
- * Fallback booking URL — Aviasales flight search for route + dates.
- * Used only when the fare has no stored deeplink.
- * Optionally wrapped via tp.media affiliate redirect when MARKER is set.
- */
-function buildFallbackUrl(
-  origin:      string,
-  destination: string,
-  departureAt: Date,
-  returnAt:    Date | null,
-): string {
-  // Format: /search/OPO1811REC1           (one-way)
-  //         /search/OPO1811REC1REC3011OPO1 (round-trip)
-  let path = `${origin}${ddmm(departureAt)}${destination}1`
-  if (returnAt) path += `${destination}${ddmm(returnAt)}${origin}1`
-
-  const base = `${AVIASALES_BASE}/search/${path}`
-  if (!MARKER) return base
-  return `https://tp.media/r?marker=${MARKER}&p=4114&u=${encodeURIComponent(base)}`
-}
+// An optional altBookingUrl is also generated — it points directly to the
+// airline's own website when we recognise the airline code. This lets the
+// user bypass the meta-search entirely if they prefer.
 
 // ─── Main mapper ──────────────────────────────────────────────────────────────
 
@@ -97,15 +62,30 @@ export function fareResultToDeal(
   const originCC        = originAirport?.countryCode
   const destCC          = destAirport?.countryCode
 
-  // Booking URL: prefer the exact deeplink stored from source (Aviasales/TP).
-  // Fall back to a generated Aviasales search URL only when deeplink is absent.
-  const bookingUrl = fare.deeplink
-    ?? buildFallbackUrl(
-         fare.route.originCode,
-         fare.route.destinationCode,
-         fare.departureAt,
-         fare.returnAt ?? null,
-       )
+  // Booking URL depends on source. Direct airline scrapers (Ryanair, Wizz, ...)
+  // store a full deep-link to their own booking flow → use that.
+  // Meta-sources or scrapers without deep-links → fall back to Skyscanner.
+  const directAirlineSources = new Set(['ryanair', 'wizzair', 'tap'])
+  const isDirectAirline = directAirlineSources.has(fare.source)
+
+  const bookingUrl: string = isDirectAirline && fare.deeplink
+    ? fare.deeplink
+    : buildSkyscannerUrl(
+        fare.route.originCode,
+        fare.route.destinationCode,
+        fare.departureAt,
+        fare.returnAt ?? null,
+      )
+
+  // Direct airline link as secondary option (best-effort, not pre-filled with dates).
+  // Only show this when the primary URL ISN'T already the airline's own site.
+  const altBookingUrl = !isDirectAirline
+    ? buildDirectAirlineUrl(
+        fare.airlineCode,
+        fare.route.originCode,
+        fare.route.destinationCode,
+      ) ?? undefined
+    : undefined
 
   return {
     id:          fare.id,
@@ -128,8 +108,12 @@ export function fareResultToDeal(
     fetchedAt:   fare.fetchedAt.toISOString(),
     ...(fare.expiresAt && { expiresAt: fare.expiresAt.toISOString() }),
     bookingUrl,
+    ...(altBookingUrl && { altBookingUrl }),
+    airlineCode: fare.airlineCode,
     ...(fare.opportunityScore != null && { opportunityScore: fare.opportunityScore }),
     ...(fare.confidenceScore  != null && { confidenceScore:  fare.confidenceScore  }),
     ...(fare.personalFitScore != null && { personalFitScore: fare.personalFitScore }),
+    source:   fare.source,
+    tripType: fare.tripType,
   }
 }

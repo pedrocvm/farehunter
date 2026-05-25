@@ -141,9 +141,19 @@ export function DealDetail({ deal }: { deal: Deal }) {
           )}
         </div>
 
-        {deal.bookingUrl && deal.status === 'UNVERIFIED' && (
+        {deal.bookingUrl && (deal.status === 'CANDIDATE' || deal.status === 'UNVERIFIED') && (
           <p className="mt-2 text-xs text-muted-foreground">
-            ⚠ Preço indicativo. Clique em "Ver preço e comprar" para confirmar o valor atual no site parceiro.
+            ⚠ Tarifa ainda por verificar. Clique em "Ver preço e comprar" para confirmar o valor atual no site parceiro.
+          </p>
+        )}
+        {deal.bookingUrl && deal.status === 'STALE' && (
+          <p className="mt-2 text-xs text-amber-700">
+            ⚠ Tarifa desactualizada — não confirmada na fonte há mais de 6h. O preço pode ter mudado.
+          </p>
+        )}
+        {deal.bookingUrl && deal.status === 'INCONSISTENT' && (
+          <p className="mt-2 text-xs text-orange-700">
+            ⚠ O preço mudou ≥10% desde a última verificação. Confirme no site parceiro antes de comprar.
           </p>
         )}
       </div>

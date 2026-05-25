@@ -7,8 +7,14 @@ export const TripTypeSchema = z.enum(['ONE_WAY', 'ROUND_TRIP', 'MULTI_CITY'])
 export type TripType = z.infer<typeof TripTypeSchema>
 
 export const FareStatusSchema = z.enum([
+  // Lifecycle (current model — see apps/scanner/src/lifecycle.ts)
+  'CANDIDATE',     // freshly discovered, not yet verified at source
+  'VERIFIED',      // confirmed at source within the verification window
+  'STALE',         // verification window passed; needs revalidation
+  'EXPIRED',       // confirmed dead at source / timed out
+  'INCONSISTENT',  // price drifted ≥10% on recheck
+  // Legacy / auxiliary (kept for compat with historical rows)
   'ACTIVE',
-  'EXPIRED',
   'UNVERIFIED',
   'REVALIDATED',
   'POSSIBLE_ERROR',

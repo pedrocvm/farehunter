@@ -103,13 +103,17 @@ export function convertAmount(
 
 export function formatCurrency(amount: number, currency: string): string {
   try {
+    // Show cents only when they're significant — €14.99 stays "€14,99",
+    // €100.00 collapses to "€100". Hides false equality (€14.99/€15.99 → both "€15").
+    const hasCents = Math.round(amount * 100) % 100 !== 0
     return new Intl.NumberFormat('pt-BR', {
       style: 'currency',
       currency,
-      maximumFractionDigits: 0,
+      minimumFractionDigits: hasCents ? 2 : 0,
+      maximumFractionDigits: hasCents ? 2 : 0,
     }).format(amount)
   } catch {
-    return `${currency} ${Math.round(amount)}`
+    return `${currency} ${amount.toFixed(2)}`
   }
 }
 

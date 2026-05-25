@@ -10,9 +10,11 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@farehunter/adapters": "workspace:*",
     "@farehunter/config": "workspace:*",
     "@farehunter/core": "workspace:*",
     "@farehunter/db": "workspace:*",
+    "@farehunter/scoring": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.469.0",

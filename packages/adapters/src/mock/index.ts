@@ -1,5 +1,0 @@
-export { MockAirlineAdapter } from './adapter.js'
-export { MockAdapterFactory } from './factory.js'
-export { generateFares, findRouteProfile } from './generator.js'
-export { ROUTE_PROFILES, AIRLINE_PROFILES, NEARBY_AIRPORTS } from './data.js'
-export type { RouteProfile, AirlineProfile } from './data.js'

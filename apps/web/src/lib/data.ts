@@ -3,16 +3,25 @@
  * All reads go through Prisma (db-data.ts) — no mock fallbacks.
  */
 
-import { getDealsFromDb, getDealFromDb } from '@/lib/db-data'
+import { getDealsFromDb, getRoundTripDealsFromDb, getDealFromDb } from '@/lib/db-data'
 import type { Deal } from '@/lib/types'
 
 export type { Deal }
 
 /**
- * Returns all deals ordered by opportunityScore desc.
- * Used by server components (dashboard, deal list).
+ * Returns the best round-trip deals (outbound + return combined price).
+ * Default homepage view — one card per route pair, combined price.
  */
-export async function getDeals(): Promise<Deal[]> {
+export async function getRoundTripDeals(): Promise<Deal[]> {
+  return getRoundTripDealsFromDb()
+}
+
+/**
+ * Returns individual one-way ACTIVE fares ordered by opportunityScore desc.
+ * Used when the ONE_WAY filter is active on the homepage.
+ */
+export async function getOneWayDeals(): Promise<Deal[]> {
+  // No status filter — getDealsFromDb defaults to ACTIVE + UNVERIFIED
   const { data } = await getDealsFromDb()
   return data
 }

@@ -3,6 +3,7 @@ import { Inter } from 'next/font/google'
 import Link from 'next/link'
 import { MobileMenu } from '@/components/mobile-menu'
 import { CurrencyProvider } from '@/contexts/currency-context'
+import { ScanRefresher } from '@/components/scan-refresher'
 import './globals.css'
 
 const inter = Inter({ subsets: ['latin'] })
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
         <CurrencyProvider>
           <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8 sm:px-6">{children}</main>
+          <ScanRefresher />
         </CurrencyProvider>
       </body>
     </html>
