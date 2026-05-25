@@ -105,6 +105,65 @@ function AlertBadge({ status, confidenceScore }: { status?: DealStatus; confiden
   return null
 }
 
+// --- Urgência ---
+
+export type UrgencyLevel = 'expiring-soon' | 'high-risk' | null
+
+/**
+ * Deriva o nível de urgência de uma oferta.
+ *
+ * Prioridade:
+ * 1. expiresAt real (quando disponível)
+ * 2. Fallback mock baseado em opportunityScore + hash do ID
+ *    (garante variação determinística sem ser aleatório por render)
+ */
+export function deriveUrgency(deal: Deal): UrgencyLevel {
+  // Deals já mortas não precisam de urgência
+  if (deal.status === 'EXPIRED' || deal.status === 'STALE') return null
+
+  // Real: usa a data de expiração da fonte quando disponível
+  if (deal.expiresAt) {
+    const hoursLeft = (new Date(deal.expiresAt).getTime() - Date.now()) / 3_600_000
+    if (hoursLeft <= 0)  return null
+    if (hoursLeft <= 6)  return 'expiring-soon'
+    if (hoursLeft <= 24) return 'high-risk'
+    return null
+  }
+
+  // Mock: melhores ofertas "somem" mais rápido — simulado via hash do ID
+  const score = deal.opportunityScore
+  if (score == null || score < 75) return null
+  // Último codepoint do id como variação determinística
+  const v = deal.id.codePointAt(deal.id.length - 1) ?? 0
+  if (score >= 90) return v % 3 === 0 ? 'expiring-soon' : 'high-risk'
+  if (score >= 80) return v % 3 === 0 ? 'high-risk' : null
+  return null
+}
+
+function UrgencyBadge({ level }: { level: UrgencyLevel }) {
+  if (!level) return null
+  if (level === 'expiring-soon')
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">
+        {/* Ícone de relógio */}
+        <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden>
+          <circle cx="6" cy="6" r="5" stroke="currentColor" strokeWidth="1.5"/>
+          <path d="M6 3.5V6l1.5 1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+        </svg>
+        expira em breve
+      </span>
+    )
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">
+      {/* Ícone de chama */}
+      <svg width="9" height="10" viewBox="0 0 10 12" fill="currentColor" aria-hidden>
+        <path d="M5 0C5 0 8 3 8 6a3 3 0 0 1-6 0c0-1.5 1-3 1-3S4 4.5 4 5.5a1 1 0 0 0 2 0C6 4 5 0 5 0Z"/>
+      </svg>
+      alta demanda
+    </span>
+  )
+}
+
 // --- Componente principal ---
 
 type DealCardProps = {
@@ -116,7 +175,8 @@ type DealCardProps = {
 
 export function DealCard({ deal, onClick, highlighted = false }: DealCardProps) {
   const { formatPrice } = useCurrency()
-  const duration = formatDuration(deal.duration)
+  const duration  = formatDuration(deal.duration)
+  const urgency   = deriveUrgency(deal)
   const hasScores =
     deal.opportunityScore != null ||
     deal.confidenceScore != null ||
@@ -153,9 +213,10 @@ export function DealCard({ deal, onClick, highlighted = false }: DealCardProps) 
         )}
 
         {/* Cabeçalho: rota + badges */}
-        <header className={cn('flex items-start justify-between gap-3', highlighted && 'mt-1')}>
+        {/* flex-wrap permite que os badges caiam para uma segunda linha quando não há espaço */}
+        <header className={cn('flex flex-wrap items-start justify-between gap-x-3 gap-y-2', highlighted && 'mt-1')}>
           {/* Rota com destaque */}
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <div className="flex flex-col leading-tight">
               <span className="text-base font-bold tracking-tight">
                 {deal.originCity ?? deal.origin}
@@ -175,9 +236,10 @@ export function DealCard({ deal, onClick, highlighted = false }: DealCardProps) 
             </div>
           </div>
 
-          {/* Badges: qualidade primeiro, alerta se houver */}
-          <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+          {/* Badges: qualidade, urgência e alertas */}
+          <div className="flex flex-wrap justify-end gap-1.5">
             <QualityBadge score={deal.opportunityScore} />
+            <UrgencyBadge level={urgency} />
             <AlertBadge status={deal.status} confidenceScore={deal.confidenceScore} />
           </div>
         </header>
