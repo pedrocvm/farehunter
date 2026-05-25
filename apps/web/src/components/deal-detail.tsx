@@ -85,6 +85,141 @@ function ScoreSection({ deal }: { deal: Deal }) {
   )
 }
 
+// --- Why good deal ---
+
+type FactorSentiment = 'positive' | 'neutral' | 'negative'
+
+type Factor = {
+  label:     string
+  detail:    string
+  sentiment: FactorSentiment
+}
+
+// Estima o preço "típico" de mercado a partir do opportunityScore.
+// Não é scoring real — serve apenas para mostrar uma referência visual.
+function estimateTypicalPrice(price: number, score?: number): number {
+  if (score == null) return price
+  if (score >= 90) return Math.round(price * 1.65)
+  if (score >= 80) return Math.round(price * 1.45)
+  if (score >= 70) return Math.round(price * 1.28)
+  if (score >= 60) return Math.round(price * 1.12)
+  return Math.round(price * 1.04)
+}
+
+function buildFactors(deal: Deal, formatPrice: (v: number, c: string) => string): Factor[] {
+  const factors: Factor[] = []
+  const currency = deal.currency ?? 'BRL'
+
+  // 1. Preço vs típico
+  const typical   = estimateTypicalPrice(deal.price, deal.opportunityScore)
+  const discountPct = Math.round(((typical - deal.price) / typical) * 100)
+  if (discountPct >= 20) {
+    factors.push({
+      label:    'Preço',
+      detail:   `${discountPct}% abaixo do preço típico (${formatPrice(typical, currency)})`,
+      sentiment: 'positive',
+    })
+  } else if (discountPct >= 8) {
+    factors.push({
+      label:    'Preço',
+      detail:   `Ligeiramente abaixo do preço típico (${formatPrice(typical, currency)})`,
+      sentiment: 'neutral',
+    })
+  } else {
+    factors.push({
+      label:    'Preço',
+      detail:   'Próximo ao preço médio de mercado',
+      sentiment: 'negative',
+    })
+  }
+
+  // 2. Escalas
+  if (deal.stops === 0) {
+    factors.push({ label: 'Escalas', detail: 'Voo direto — sem conexões',        sentiment: 'positive' })
+  } else if (deal.stops === 1) {
+    factors.push({ label: 'Escalas', detail: '1 escala — aceitável',             sentiment: 'neutral'  })
+  } else {
+    factors.push({ label: 'Escalas', detail: `${deal.stops} escalas — viagem mais longa`, sentiment: 'negative' })
+  }
+
+  // 3. Duração
+  if (deal.duration != null) {
+    const mins = typeof deal.duration === 'number' ? deal.duration : parseInt(deal.duration, 10)
+    const formatted = formatDuration(deal.duration)
+    if (!isNaN(mins)) {
+      if (mins <= 240) {
+        factors.push({ label: 'Duração', detail: `${formatted} — voo rápido`,        sentiment: 'positive' })
+      } else if (mins <= 600) {
+        factors.push({ label: 'Duração', detail: `${formatted} — duração razoável`,   sentiment: 'neutral'  })
+      } else {
+        factors.push({ label: 'Duração', detail: `${formatted} — voo longo`,          sentiment: 'negative' })
+      }
+    }
+  }
+
+  // 4. Bagagem
+  if (deal.baggage) {
+    factors.push({ label: 'Bagagem', detail: `${deal.baggage} despachados incluídos`, sentiment: 'positive' })
+  } else {
+    factors.push({ label: 'Bagagem', detail: 'Sem bagagem despachada incluída',       sentiment: 'negative' })
+  }
+
+  // 5. Classe (só exibe quando é acima de Economy — é um diferencial positivo)
+  if (deal.cabinClass && deal.cabinClass !== 'Economy') {
+    factors.push({ label: 'Classe', detail: `${deal.cabinClass} — maior conforto`,    sentiment: 'positive' })
+  }
+
+  return factors
+}
+
+const SENTIMENT_STYLES: Record<FactorSentiment, { icon: string; bg: string; iconColor: string }> = {
+  positive: { icon: '✓', bg: 'bg-emerald-50 border-emerald-200 dark:bg-emerald-950/30 dark:border-emerald-800', iconColor: 'text-emerald-600 dark:text-emerald-400' },
+  neutral:  { icon: '~', bg: 'bg-yellow-50  border-yellow-200  dark:bg-yellow-950/30  dark:border-yellow-800',  iconColor: 'text-yellow-600  dark:text-yellow-400'  },
+  negative: { icon: '✗', bg: 'bg-red-50     border-red-200     dark:bg-red-950/30     dark:border-red-800',     iconColor: 'text-red-500     dark:text-red-400'     },
+}
+
+function WhyGoodDeal({ deal }: { deal: Deal }) {
+  const { formatPrice } = useCurrency()
+  const factors = buildFactors(deal, formatPrice)
+
+  // Seção só aparece quando há score de oportunidade ou pelo menos 3 fatores
+  const hasScore = deal.opportunityScore != null
+  if (!hasScore && factors.length < 3) return null
+
+  return (
+    <div className="rounded-lg border border-border bg-card p-5">
+      <h2 className="mb-1 text-sm font-semibold">Por que é uma boa oferta?</h2>
+      <p className="mb-4 text-xs text-muted-foreground">
+        Análise baseada nos atributos desta tarifa — não é uma recomendação financeira.
+      </p>
+
+      <ul className="space-y-2">
+        {factors.map((f) => {
+          const s = SENTIMENT_STYLES[f.sentiment]
+          return (
+            <li
+              key={f.label}
+              className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 ${s.bg}`}
+            >
+              {/* Ícone de sentimento */}
+              <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${s.iconColor} border-current`}>
+                {s.icon}
+              </span>
+
+              <div className="min-w-0">
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {f.label}
+                </span>
+                <p className="text-sm">{f.detail}</p>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 // --- Componente principal ---
 
 export function DealDetail({ deal }: { deal: Deal }) {
@@ -181,6 +316,9 @@ export function DealDetail({ deal }: { deal: Deal }) {
 
       {/* Scores */}
       <ScoreSection deal={deal} />
+
+      {/* Explicação */}
+      <WhyGoodDeal deal={deal} />
     </div>
   )
 }
