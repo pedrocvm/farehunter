@@ -1,11 +1,11 @@
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { getDealsFromDb, getRoundTripDealsFromDb } from '@/lib/db-data'
-import { liveSearch }     from '@/lib/live-search'
-import { DealCard }       from '@/components/deal-card'
-import { getAirportsByCode } from '@/lib/airport-data'
-import { COUNTRY_PT }     from '@/lib/country-names'
-import type { Deal }      from '@/lib/types'
+import { liveSearch }              from '@/lib/live-search'
+import { SearchResultsClient }     from '@/components/search-results-client'
+import { getAirportsByCode }       from '@/lib/airport-data'
+import { COUNTRY_PT }              from '@/lib/country-names'
+import type { Deal }               from '@/lib/types'
 
 // Country-value prefix used by AirportCombobox ("_country_BR")
 const COUNTRY_PREFIX = '_country_'
@@ -37,15 +37,6 @@ function Chip({ children }: { children: React.ReactNode }) {
   )
 }
 
-function DealGrid({ deals }: { deals: Deal[] }) {
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {deals.map((deal) => (
-        <DealCard key={deal.id} deal={deal} />
-      ))}
-    </div>
-  )
-}
 
 // ─── Live-search results (streamed via Suspense) ───────────────────────────────
 
@@ -109,17 +100,7 @@ async function LiveResults({
     )
   }
 
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <span className="h-2 w-2 rounded-full bg-emerald-500" />
-        <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
-          {result.liveCount} tarifa{result.liveCount !== 1 ? 's' : ''} ao vivo encontrada{result.liveCount !== 1 ? 's' : ''}
-        </p>
-      </div>
-      <DealGrid deals={newDeals} />
-    </div>
-  )
+  return <SearchResultsClient deals={newDeals} />
 }
 
 function LiveResultsSkeleton() {
@@ -308,13 +289,8 @@ export default async function SearchResultsPage({ searchParams }: Props) {
 
       {/* ── Cached results ────────────────────────────────────────────────── */}
       {cachedDeals.length > 0 && (
-        <section className="space-y-4">
-          <div className="flex items-center gap-2">
-            <p className="text-sm text-muted-foreground">
-              {cachedDeals.length} oferta{cachedDeals.length !== 1 ? 's' : ''} em cache
-            </p>
-          </div>
-          <DealGrid deals={cachedDeals} />
+        <section>
+          <SearchResultsClient deals={cachedDeals} />
         </section>
       )}
 

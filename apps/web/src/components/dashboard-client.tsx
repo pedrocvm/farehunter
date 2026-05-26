@@ -13,6 +13,7 @@ import { convertAmount } from '@/lib/currency'
 import { cn } from '@/lib/utils'
 import { useUrlState } from '@/hooks/use-url-state'
 import { loadSettings } from '@/components/settings-form'
+import { OnboardingHints } from '@/components/onboarding-hints'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -221,6 +222,9 @@ export function DashboardClient({ deals, oneWay = false }: { deals: Deal[]; oneW
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
     <section className="space-y-6">
+
+      {/* ── Onboarding hints (só para novos utilizadores) ────────────────────── */}
+      <OnboardingHints />
 
       {/* ── Filter panel ────────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-border bg-card shadow-sm">
