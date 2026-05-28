@@ -41,7 +41,7 @@ interface SearchResultsClientProps {
 
 export function SearchResultsClient({ deals }: SearchResultsClientProps) {
   const { currency, rates } = useCurrency()
-  const [sortKey, setSortKey]       = useState<SortKey>('price_asc')
+  const [sortKey, setSortKey]         = useState<SortKey>('price_asc')
   const [priceTarget, setPriceTarget] = useState('')
 
   const sorted = useMemo(

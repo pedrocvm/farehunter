@@ -3,6 +3,7 @@ import { Suspense } from 'react'
 import { getDealsFromDb, getRoundTripDealsFromDb } from '@/lib/db-data'
 import { liveSearch }              from '@/lib/live-search'
 import { SearchResultsClient }     from '@/components/search-results-client'
+import { InlineSearchPanel }       from '@/components/inline-search-panel'
 import { getAirportsByCode }       from '@/lib/airport-data'
 import { COUNTRY_PT }              from '@/lib/country-names'
 import type { Deal }               from '@/lib/types'
@@ -159,7 +160,10 @@ type Props = {
 export default async function SearchResultsPage({ searchParams }: Props) {
   const params = await searchParams
 
-  function p(key: string): string { return (Array.isArray(params[key]) ? params[key][0] : params[key]) ?? '' }
+  function p(key: string): string {
+    const v = params[key]
+    return (Array.isArray(v) ? v[0] : v) ?? ''
+  }
 
   const origin        = p('origin')
   // Sanitise destination: country values ("_country_BR") aren't valid IATA codes.
@@ -239,52 +243,48 @@ export default async function SearchResultsPage({ searchParams }: Props) {
     const dbResult = await getDealsFromDb(dbFilters).catch(() => ({ data: [] as Deal[], total: 0, limit: 100, offset: 0 }))
     cachedDeals = dbResult.data
   }
-  const cachedIds   = new Set(cachedDeals.map((d) => d.id))
+  const cachedIds = new Set(cachedDeals.map((d) => d.id))
 
   // ─── Render ────────────────────────────────────────────────────────────────
   return (
     <div className="mx-auto max-w-5xl space-y-8 px-4 py-6">
 
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <Link
-            href={`/search?${backParams.toString()}`}
-            className="mb-2 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
-              <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-            Modificar busca
-          </Link>
+      {/* ── Header com painel de busca inline ──────────────────────────────── */}
+      <div className="space-y-4">
+        {/* Linha de topo: rota + botão "Modificar busca" */}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight">
+              <span>{originName}</span>
+              <span className="text-muted-foreground">→</span>
+              <span>{destinationDisplay ? destinationName : 'Qualquer destino'}</span>
+            </h1>
 
-          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight">
-            <span>{originName}</span>
-            <span className="text-muted-foreground">→</span>
-            <span>{destinationDisplay ? destinationName : 'Qualquer destino'}</span>
-          </h1>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Chip>{modeLabel(mode)}</Chip>
+              {departureFrom && (
+                <Chip>
+                  {departureFrom === departureTo
+                    ? fmtDate(departureFrom)
+                    : `${fmtDate(departureFrom)} – ${fmtDate(departureTo)}`}
+                </Chip>
+              )}
+              {returnFrom && !oneWay && <Chip>volta {fmtDate(returnFrom)}</Chip>}
+              {oneWay && <Chip>somente ida</Chip>}
+              <Chip>{cabinClass}</Chip>
+              <Chip>{passengers} {passengers === 1 ? 'adulto' : 'adultos'}</Chip>
+            </div>
 
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Chip>{modeLabel(mode)}</Chip>
-            {departureFrom && (
-              <Chip>
-                {departureFrom === departureTo
-                  ? fmtDate(departureFrom)
-                  : `${fmtDate(departureFrom)} – ${fmtDate(departureTo)}`}
-              </Chip>
+            {dateWasClamped && (
+              <p className="mt-2 text-xs text-amber-700">
+                ⚠ Data passada detectada — busca ajustada para hoje em diante.
+              </p>
             )}
-            {returnFrom && !oneWay && <Chip>volta {fmtDate(returnFrom)}</Chip>}
-            {oneWay && <Chip>somente ida</Chip>}
-            <Chip>{cabinClass}</Chip>
-            <Chip>{passengers} {passengers === 1 ? 'adulto' : 'adultos'}</Chip>
           </div>
-
-          {dateWasClamped && (
-            <p className="mt-2 text-xs text-amber-700">
-              ⚠ Data passada detectada — busca ajustada para hoje em diante.
-            </p>
-          )}
         </div>
+
+        {/* Painel de busca expansível — pré-preenchido com os parâmetros actuais */}
+        <InlineSearchPanel />
       </div>
 
       {/* ── Cached results ────────────────────────────────────────────────── */}
