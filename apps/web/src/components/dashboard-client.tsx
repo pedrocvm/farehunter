@@ -13,6 +13,9 @@ import { convertAmount } from '@/lib/currency'
 import { cn } from '@/lib/utils'
 import { useUrlState } from '@/hooks/use-url-state'
 import { loadSettings } from '@/components/settings-form'
+import { OnboardingHints } from '@/components/onboarding-hints'
+import { BestDealHighlight } from '@/components/best-deal-highlight'
+import { pickBestDeal } from '@/lib/pick-best-deal'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -177,8 +180,15 @@ export function DashboardClient({ deals, oneWay = false }: { deals: Deal[]; oneW
     })
   }, [filtered, sortKey, preferredAirports, filters.origin])
 
+  const bestDeal = useMemo(() => pickBestDeal(sorted), [sorted])
+
+  const gridDeals = useMemo(
+    () => (bestDeal ? sorted.filter((d) => d.id !== bestDeal.id) : sorted),
+    [sorted, bestDeal],
+  )
+
   // Reset pagination whenever the result set or sort changes
-  useEffect(() => { setVisibleCount(PAGE_SIZE) }, [filtered, sortKey])
+  useEffect(() => { setVisibleCount(PAGE_SIZE) }, [filtered, sortKey, bestDeal?.id])
 
   // Load preferred airports from settings on mount
   useEffect(() => {
@@ -215,8 +225,8 @@ export function DashboardClient({ deals, oneWay = false }: { deals: Deal[]; oneW
   }
 
   const isFiltered   = Object.values(filters).some(Boolean)
-  const visible      = sorted.slice(0, visibleCount)
-  const hasMore      = visibleCount < sorted.length
+  const visible      = gridDeals.slice(0, visibleCount)
+  const hasMore      = visibleCount < gridDeals.length
 
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
@@ -398,6 +408,17 @@ export function DashboardClient({ deals, oneWay = false }: { deals: Deal[]; oneW
         </div>
       </div>
 
+      {/* ── Best deal highlight ─────────────────────────────────────────────── */}
+      {bestDeal && (
+        <BestDealHighlight
+          deal={bestDeal}
+          onDealClick={(e) => {
+            e.preventDefault()
+            setSelectedDeal(bestDeal)
+          }}
+        />
+      )}
+
       {/* ── Grid or empty state ───────────────────────────────────────────────── */}
       {sorted.length === 0 ? (
         <EmptyFiltered
@@ -405,8 +426,11 @@ export function DashboardClient({ deals, oneWay = false }: { deals: Deal[]; oneW
           onClear={() => setFilters(EMPTY_FILTERS)}
           onClearField={(field) => setFilters({ [field]: '' } as Partial<Filters>)}
         />
-      ) : (
+      ) : gridDeals.length === 0 ? null : (
         <>
+          {bestDeal && (
+            <h3 className="text-sm font-semibold text-muted-foreground">Mais ofertas</h3>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {visible.map((deal) => (
               <DealCard
@@ -425,14 +449,14 @@ export function DashboardClient({ deals, oneWay = false }: { deals: Deal[]; oneW
           {hasMore && (
             <div className="flex flex-col items-center gap-3 py-4">
               <p className="text-sm text-muted-foreground">
-                Mostrando {visibleCount} de {sorted.length} ofertas
+                Mostrando {visibleCount} de {gridDeals.length} ofertas
               </p>
               <button
                 type="button"
-                onClick={() => setVisibleCount((n) => Math.min(n + PAGE_SIZE, sorted.length))}
+                onClick={() => setVisibleCount((n) => Math.min(n + PAGE_SIZE, gridDeals.length))}
                 className="rounded-md border border-border px-6 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
-                Ver mais {Math.min(PAGE_SIZE, sorted.length - visibleCount)} ofertas
+                Ver mais {Math.min(PAGE_SIZE, gridDeals.length - visibleCount)} ofertas
               </button>
             </div>
           )}
