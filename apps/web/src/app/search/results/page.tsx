@@ -1,16 +1,19 @@
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { getDealsFromDb, getRoundTripDealsFromDb } from '@/lib/db-data'
-import { liveSearch }     from '@/lib/live-search'
-import { DealCard }       from '@/components/deal-card'
+import { liveSearch } from '@/lib/live-search'
+import { SearchResultsClient } from '@/components/search-results-client'
+import { InlineSearchPanel } from '@/components/inline-search-panel'
 import { getAirportsByCode } from '@/lib/airport-data'
-import { COUNTRY_PT }     from '@/lib/country-names'
-import type { Deal }      from '@/lib/types'
+import { COUNTRY_PT } from '@/lib/country-names'
+import type { Deal } from '@/lib/types'
 
 // Country-value prefix used by AirportCombobox ("_country_BR")
 const COUNTRY_PREFIX = '_country_'
-function isCountryValue(v: string) { return v.startsWith(COUNTRY_PREFIX) }
-function countryLabel(v: string)   {
+function isCountryValue(v: string) {
+  return v.startsWith(COUNTRY_PREFIX)
+}
+function countryLabel(v: string) {
   const cc = v.slice(COUNTRY_PREFIX.length).toUpperCase()
   return COUNTRY_PT[cc] ?? cc
 }
@@ -19,7 +22,10 @@ function countryLabel(v: string)   {
 
 function fmtDate(iso: string): string {
   return new Date(iso).toLocaleDateString('pt-BR', {
-    day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
   })
 }
 
@@ -37,41 +43,38 @@ function Chip({ children }: { children: React.ReactNode }) {
   )
 }
 
-function DealGrid({ deals }: { deals: Deal[] }) {
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {deals.map((deal) => (
-        <DealCard key={deal.id} deal={deal} />
-      ))}
-    </div>
-  )
-}
-
 // ─── Live-search results (streamed via Suspense) ───────────────────────────────
 
 interface LiveResultsProps {
-  origin:        string
-  destination:   string
+  origin: string
+  destination: string
   departureFrom: string
-  departureTo:   string
-  returnFrom:    string
-  returnTo:      string
-  cachedIds:     Set<string>
+  departureTo: string
+  returnFrom: string
+  returnTo: string
+  cachedIds: Set<string>
   /** When true, the cached section above is already showing round-trip pairings;
    *  hide live one-way fares to avoid mixing trip types in the same view. */
   wantsRoundTrip: boolean
 }
 
 async function LiveResults({
-  origin, destination, departureFrom, departureTo, returnFrom, returnTo, cachedIds, wantsRoundTrip,
+  origin,
+  destination,
+  departureFrom,
+  departureTo,
+  returnFrom,
+  returnTo,
+  cachedIds,
+  wantsRoundTrip,
 }: LiveResultsProps) {
   const result = await liveSearch({
     origin,
     ...(destination && { destination }),
     departureFrom: departureFrom || new Date().toISOString().slice(0, 10),
     ...(departureTo && { departureTo }),
-    ...(returnFrom  && { returnFrom }),
-    ...(returnTo    && { returnTo }),
+    ...(returnFrom && { returnFrom }),
+    ...(returnTo && { returnTo }),
   })
 
   // Route not served by any current scraper (e.g. Brazil — needs TAP adapter)
@@ -82,11 +85,13 @@ async function LiveResults({
           Scraper em desenvolvimento para esta rota
         </p>
         <p className="mt-1 text-sm text-amber-700 dark:text-amber-400">
-          A rota {origin} → {destination} é operada por companhias como a TAP Air Portugal, que protege
-          os seus dados contra acesso automático. Estamos a construir um scraper dedicado para estes voos.
+          A rota {origin} → {destination} é operada por companhias como a TAP Air Portugal, que
+          protege os seus dados contra acesso automático. Estamos a construir um scraper dedicado
+          para estes voos.
         </p>
         <p className="mt-2 text-xs text-amber-600 dark:text-amber-500">
-          Enquanto isso, use o Skyscanner ou o Google Flights para encontrar o melhor preço nesta rota.
+          Enquanto isso, use o Skyscanner ou o Google Flights para encontrar o melhor preço nesta
+          rota.
         </p>
       </div>
     )
@@ -109,17 +114,7 @@ async function LiveResults({
     )
   }
 
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <span className="h-2 w-2 rounded-full bg-emerald-500" />
-        <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
-          {result.liveCount} tarifa{result.liveCount !== 1 ? 's' : ''} ao vivo encontrada{result.liveCount !== 1 ? 's' : ''}
-        </p>
-      </div>
-      <DealGrid deals={newDeals} />
-    </div>
-  )
+  return <SearchResultsClient deals={newDeals} />
 }
 
 function LiveResultsSkeleton() {
@@ -127,9 +122,7 @@ function LiveResultsSkeleton() {
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-        <p className="text-sm text-muted-foreground animate-pulse">
-          Buscando preços ao vivo…
-        </p>
+        <p className="text-sm text-muted-foreground animate-pulse">Buscando preços ao vivo…</p>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {[1, 2, 3].map((i) => (
@@ -140,7 +133,15 @@ function LiveResultsSkeleton() {
   )
 }
 
-function EmptyState({ origin, destination, backHref }: { origin: string; destination?: string; backHref: string }) {
+function EmptyState({
+  origin,
+  destination,
+  backHref,
+}: {
+  origin: string
+  destination?: string
+  backHref: string
+}) {
   return (
     <div className="flex flex-col items-center gap-5 rounded-lg border border-border bg-card px-6 py-14 text-center shadow-sm">
       <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted text-2xl">
@@ -158,10 +159,16 @@ function EmptyState({ origin, destination, backHref }: { origin: string; destina
         </p>
       </div>
       <div className="flex flex-wrap justify-center gap-3">
-        <Link href={backHref} className="rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90">
+        <Link
+          href={backHref}
+          className="rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+        >
           Modificar busca
         </Link>
-        <Link href="/" className="rounded-md border border-border px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted">
+        <Link
+          href="/"
+          className="rounded-md border border-border px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+        >
           Ver todas as ofertas
         </Link>
       </div>
@@ -178,53 +185,59 @@ type Props = {
 export default async function SearchResultsPage({ searchParams }: Props) {
   const params = await searchParams
 
-  function p(key: string): string { return (Array.isArray(params[key]) ? params[key][0] : params[key]) ?? '' }
+  function p(key: string): string {
+    const v = params[key]
+    return (Array.isArray(v) ? v[0] : v) ?? ''
+  }
 
-  const origin        = p('origin')
+  const origin = p('origin')
   // Sanitise destination: country values ("_country_BR") aren't valid IATA codes.
   // Keep for display purposes but strip for DB/live-search queries.
   const destinationRaw = p('destination')
-  const destination    = isCountryValue(destinationRaw) ? '' : destinationRaw
-  const destinationDisplay = isCountryValue(destinationRaw) ? countryLabel(destinationRaw) : destinationRaw
-  const mode          = p('mode') || 'exact'
+  const destination = isCountryValue(destinationRaw) ? '' : destinationRaw
+  const destinationDisplay = isCountryValue(destinationRaw)
+    ? countryLabel(destinationRaw)
+    : destinationRaw
+  const mode = p('mode') || 'exact'
 
   // Clamp date inputs to today onwards — past dates are silently rejected
   // (otherwise `departureAt >= 2020-01-01` matches every fare in the DB).
-  const todayYMD       = new Date().toISOString().slice(0, 10)
-  const clampDate      = (d: string) => (d && d < todayYMD ? todayYMD : d)
+  const todayYMD = new Date().toISOString().slice(0, 10)
+  const clampDate = (d: string) => (d && d < todayYMD ? todayYMD : d)
   const departureFromRaw = p('departureFrom')
-  const departureToRaw   = p('departureTo')
-  const returnFromRaw    = p('returnFrom')
-  const returnToRaw      = p('returnTo')
+  const departureToRaw = p('departureTo')
+  const returnFromRaw = p('returnFrom')
+  const returnToRaw = p('returnTo')
   const dateWasClamped =
     (departureFromRaw && departureFromRaw < todayYMD) ||
-    (departureToRaw   && departureToRaw   < todayYMD) ||
-    (returnFromRaw    && returnFromRaw    < todayYMD) ||
-    (returnToRaw      && returnToRaw      < todayYMD)
+    (departureToRaw && departureToRaw < todayYMD) ||
+    (returnFromRaw && returnFromRaw < todayYMD) ||
+    (returnToRaw && returnToRaw < todayYMD)
   const departureFrom = clampDate(departureFromRaw)
-  const departureTo   = clampDate(departureToRaw)
-  const returnFrom    = clampDate(returnFromRaw)
-  const returnTo      = clampDate(returnToRaw)
+  const departureTo = clampDate(departureToRaw)
+  const returnFrom = clampDate(returnFromRaw)
+  const returnTo = clampDate(returnToRaw)
 
-  const cabinClass    = p('cabinClass') || 'Economy'
-  const passengers    = Number(p('passengers') || '1')
-  const oneWay        = p('oneWay') === 'true'
+  const cabinClass = p('cabinClass') || 'Economy'
+  const passengers = Number(p('passengers') || '1')
+  const oneWay = p('oneWay') === 'true'
 
   const backParams = new URLSearchParams({
-    mode, origin,
+    mode,
+    origin,
     ...(destination && { destination }),
     ...(departureFrom && mode !== 'flexible' && { departureDate: departureFrom }),
-    ...(returnFrom    && { returnDate: returnFrom }),
-    ...(oneWay        && { oneWay: 'true' }),
+    ...(returnFrom && { returnDate: returnFrom }),
+    ...(oneWay && { oneWay: 'true' }),
     ...(mode === 'flexible' && departureFrom && { dateRangeStart: departureFrom }),
-    ...(mode === 'flexible' && departureTo   && { dateRangeEnd:   departureTo }),
+    ...(mode === 'flexible' && departureTo && { dateRangeEnd: departureTo }),
     cabinClass,
     passengers: String(passengers),
   })
 
-  const codes     = [origin, destination].filter(Boolean)
+  const codes = [origin, destination].filter(Boolean)
   const airportMap = await getAirportsByCode(codes).catch(() => new Map())
-  const originName      = airportMap.get(origin)?.city ?? origin
+  const originName = airportMap.get(origin)?.city ?? origin
   const destinationName = destinationDisplay
     ? (airportMap.get(destination)?.city ?? destinationDisplay)
     : 'Qualquer destino'
@@ -238,45 +251,41 @@ export default async function SearchResultsPage({ searchParams }: Props) {
   let cachedDeals: Deal[]
   if (wantsRoundTrip) {
     cachedDeals = await getRoundTripDealsFromDb({
-      ...(origin        && { origin }),
-      ...(destination   && { destination }),
+      ...(origin && { origin }),
+      ...(destination && { destination }),
       ...(departureFrom && { departureFrom }),
-      ...(departureTo   && { departureTo }),
-      ...(returnFrom    && { returnFrom }),
-      ...(returnTo      && { returnTo }),
+      ...(departureTo && { departureTo }),
+      ...(returnFrom && { returnFrom }),
+      ...(returnTo && { returnTo }),
     }).catch(() => [] as Deal[])
   } else {
     const dbFilters = {
-      ...(origin        && { origin }),
-      ...(destination   && { destination }),
+      ...(origin && { origin }),
+      ...(destination && { destination }),
       ...(departureFrom && { departureFrom }),
-      ...(departureTo   && { departureTo }),
-      ...(returnFrom    && { returnFrom }),
-      ...(returnTo      && { returnTo }),
+      ...(departureTo && { departureTo }),
+      ...(returnFrom && { returnFrom }),
+      ...(returnTo && { returnTo }),
       limit: 100,
     }
-    const dbResult = await getDealsFromDb(dbFilters).catch(() => ({ data: [] as Deal[], total: 0, limit: 100, offset: 0 }))
+    const dbResult = await getDealsFromDb(dbFilters).catch(() => ({
+      data: [] as Deal[],
+      total: 0,
+      limit: 100,
+      offset: 0,
+    }))
     cachedDeals = dbResult.data
   }
-  const cachedIds   = new Set(cachedDeals.map((d) => d.id))
+  const cachedIds = new Set(cachedDeals.map((d) => d.id))
 
   // ─── Render ────────────────────────────────────────────────────────────────
   return (
     <div className="mx-auto max-w-5xl space-y-8 px-4 py-6">
+      {/* ── Painel de busca persistente + resumo da busca ──────────────────── */}
+      <div className="space-y-4">
+        <InlineSearchPanel />
 
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link
-            href={`/search?${backParams.toString()}`}
-            className="mb-2 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
-              <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-            Modificar busca
-          </Link>
-
           <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight">
             <span>{originName}</span>
             <span className="text-muted-foreground">→</span>
@@ -295,7 +304,9 @@ export default async function SearchResultsPage({ searchParams }: Props) {
             {returnFrom && !oneWay && <Chip>volta {fmtDate(returnFrom)}</Chip>}
             {oneWay && <Chip>somente ida</Chip>}
             <Chip>{cabinClass}</Chip>
-            <Chip>{passengers} {passengers === 1 ? 'adulto' : 'adultos'}</Chip>
+            <Chip>
+              {passengers} {passengers === 1 ? 'adulto' : 'adultos'}
+            </Chip>
           </div>
 
           {dateWasClamped && (
@@ -308,13 +319,8 @@ export default async function SearchResultsPage({ searchParams }: Props) {
 
       {/* ── Cached results ────────────────────────────────────────────────── */}
       {cachedDeals.length > 0 && (
-        <section className="space-y-4">
-          <div className="flex items-center gap-2">
-            <p className="text-sm text-muted-foreground">
-              {cachedDeals.length} oferta{cachedDeals.length !== 1 ? 's' : ''} em cache
-            </p>
-          </div>
-          <DealGrid deals={cachedDeals} />
+        <section>
+          <SearchResultsClient deals={cachedDeals} />
         </section>
       )}
 

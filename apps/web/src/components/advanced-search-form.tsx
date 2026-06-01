@@ -6,6 +6,9 @@ import { validateSearch, type SearchMode, type SearchParams } from '@/lib/search
 import { useUrlState } from '@/hooks/use-url-state'
 import { AirportCombobox } from '@/components/airport-combobox'
 
+// Exporta FormState para que o InlineSearchPanel possa construir o objeto
+export type { FormState }
+
 // --- FormState usa apenas strings para compatibilidade com useUrlState.
 //     oneWay é '' (false) ou 'true' — convertido para boolean antes da validação.
 //     mode é armazenado na URL junto com os campos do formulário. ---
@@ -76,24 +79,45 @@ function FieldWrap({ children, className }: { children: React.ReactNode; classNa
 
 type Props = {
   onSearch?: (params: SearchParams) => void
+  /**
+   * Quando fornecido, o formulário usa estado local (sem sync com URL) e
+   * pré-preenche os campos com estes valores.
+   * Útil quando o formulário é embutido numa página que já tem a sua
+   * própria estrutura de URL (ex: página de resultados de busca).
+   */
+  initialValues?: Partial<FormState>
 }
 
-export function AdvancedSearchForm({ onSearch }: Props) {
-  // Estado do formulário sincronizado com a URL.
-  // Reload e botão Voltar do browser restauram todos os campos automaticamente.
-  const [form, setForm] = useUrlState<FormState>(DEFAULTS)
+export function AdvancedSearchForm({ onSearch, initialValues }: Props) {
+  // Estado URL-syncado — usado na página /search
+  const [urlForm, setUrlForm] = useUrlState<FormState>(DEFAULTS)
+  // Estado local — usado quando initialValues é passado (ex: painel inline nos resultados)
+  const [localForm, setLocalForm] = useState<FormState>(() => ({ ...DEFAULTS, ...initialValues }))
+
+  // Seleciona qual estado usar consoante o contexto
+  const useLocal = initialValues !== undefined
+  const form     = useLocal ? localForm : urlForm
+
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({})
   const [submitted, setSubmitted] = useState(false)
 
   const mode = form.mode as SearchMode
 
   function setField<K extends keyof FormState>(key: K, value: string) {
-    setForm({ [key]: value } as Partial<FormState>)
+    if (useLocal) {
+      setLocalForm((prev) => ({ ...prev, [key]: value }))
+    } else {
+      setUrlForm({ [key]: value } as Partial<FormState>)
+    }
     if (errors[key]) setErrors((prev) => { const e = { ...prev }; delete e[key]; return e })
   }
 
   function handleModeChange(next: SearchMode) {
-    setForm({ mode: next, oneWay: '' })
+    if (useLocal) {
+      setLocalForm((prev) => ({ ...prev, mode: next, oneWay: '' }))
+    } else {
+      setUrlForm({ mode: next, oneWay: '' })
+    }
     setErrors({})
     setSubmitted(false)
   }

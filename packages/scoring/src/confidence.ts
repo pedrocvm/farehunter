@@ -33,13 +33,19 @@ const DEFAULT_SOURCE_BASE = 45
 
 /** Adjustments from the FareStatus enum */
 const STATUS_DELTA: Record<FareStatus, number> = {
+  // Lifecycle (current)
+  CANDIDATE:      0,    // fresh discovery, not yet confirmed
+  VERIFIED:       +15,  // confirmed at source — highest trust
+  STALE:          -20,  // verification window passed
+  EXPIRED:        -60,  // confirmed dead
+  INCONSISTENT:   -30,  // price drifted ≥10%
+  // Legacy / auxiliary
   ACTIVE:         +8,
   REVALIDATED:    +12,
   UNVERIFIED:      0,
   LOW_CONFIDENCE: -18,
   NEEDS_REVIEW:   -10,
   POSSIBLE_ERROR: -35,
-  EXPIRED:        -60,
 }
 
 /** Age penalty — fares get staler over time */

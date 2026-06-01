@@ -3,6 +3,7 @@
 import { ScoreBadge } from '@/components/score-badge'
 import { DealStatusBadge } from '@/components/deal-status-badge'
 import { useCurrency } from '@/contexts/currency-context'
+import { deriveUrgency } from '@/components/deal-card'
 import type { Deal } from '@/components/deal-card'
 
 // Componente puramente de exibição — sem navegação.
@@ -90,6 +91,7 @@ function ScoreSection({ deal }: { deal: Deal }) {
 export function DealDetail({ deal }: { deal: Deal }) {
   const { formatPrice } = useCurrency()
   const duration = formatDuration(deal.duration)
+  const urgency  = deriveUrgency(deal)
 
   return (
     <div className="space-y-4">
@@ -140,6 +142,29 @@ export function DealDetail({ deal }: { deal: Deal }) {
             </a>
           )}
         </div>
+
+        {/* Banner de urgência — só exibido quando detectado */}
+        {urgency === 'expiring-soon' && (
+          <div className="mt-3 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+            <svg width="14" height="14" viewBox="0 0 12 12" fill="none" aria-hidden className="shrink-0">
+              <circle cx="6" cy="6" r="5" stroke="currentColor" strokeWidth="1.5"/>
+              <path d="M6 3.5V6l1.5 1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+            </svg>
+            <span>
+              <strong>Expira em breve</strong> — esta tarifa pode desaparecer nas próximas horas. Reserve com antecedência.
+            </span>
+          </div>
+        )}
+        {urgency === 'high-risk' && (
+          <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-700">
+            <svg width="12" height="14" viewBox="0 0 10 12" fill="currentColor" aria-hidden className="shrink-0">
+              <path d="M5 0C5 0 8 3 8 6a3 3 0 0 1-6 0c0-1.5 1-3 1-3S4 4.5 4 5.5a1 1 0 0 0 2 0C6 4 5 0 5 0Z"/>
+            </svg>
+            <span>
+              <strong>Alta demanda</strong> — oportunidades como esta costumam esgotar-se rapidamente.
+            </span>
+          </div>
+        )}
 
         {deal.bookingUrl && (deal.status === 'CANDIDATE' || deal.status === 'UNVERIFIED') && (
           <p className="mt-2 text-xs text-muted-foreground">

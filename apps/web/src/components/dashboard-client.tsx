@@ -13,6 +13,7 @@ import { convertAmount } from '@/lib/currency'
 import { cn } from '@/lib/utils'
 import { useUrlState } from '@/hooks/use-url-state'
 import { loadSettings } from '@/components/settings-form'
+import { OnboardingHints } from '@/components/onboarding-hints'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -81,6 +82,128 @@ function filterLabel(value: string): string {
     return COUNTRY_PT[cc] ?? cc
   }
   return value
+}
+
+// ─── Quick Actions Bar ────────────────────────────────────────────────────────
+
+interface QuickActionsBarProps {
+  filters:       Filters
+  onClearField:  (field: keyof Filters) => void
+  onSetField:    (field: keyof Filters, value: string) => void
+  onClearAll:    () => void
+  currency:      string
+}
+
+/** Chip clicável — aparência diferente do painel de filtros para distinção visual */
+function ActionChip({
+  label,
+  variant = 'default',
+  onClick,
+}: {
+  label:    string
+  variant?: 'default' | 'remove' | 'adjust' | 'nav'
+  onClick?: () => void
+}) {
+  const cls: Record<string, string> = {
+    default: 'border-border bg-muted text-muted-foreground hover:bg-muted/80',
+    remove:  'border-red-200 bg-red-50 text-red-700 hover:bg-red-100',
+    adjust:  'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100',
+    nav:     'border-border bg-background text-foreground hover:bg-muted',
+  }
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+        cls[variant],
+      )}
+    >
+      {label}
+    </button>
+  )
+}
+
+function QuickActionsBar({ filters, onClearField, onSetField, onClearAll, currency }: QuickActionsBarProps) {
+  const isFiltered = Object.values(filters).some(Boolean)
+
+  // Aumenta o preço máximo em 50% (arredondado a 50)
+  function increaseMaxPrice() {
+    const current = Number(filters.maxPrice)
+    if (!current) return
+    const next = Math.ceil((current * 1.5) / 50) * 50
+    onSetField('maxPrice', String(next))
+  }
+
+  // Reduz o score mínimo em 10 pontos (mínimo 0)
+  function reduceMinScore() {
+    const current = Number(filters.minScore)
+    if (!current) return
+    const next = Math.max(0, current - 10)
+    onSetField('minScore', next === 0 ? '' : String(next))
+  }
+
+  // Sem filtros activos — não renderiza a barra
+  if (!isFiltered) return null
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-xs text-muted-foreground">Ajuste rápido:</span>
+
+      {/* Filtros activos como chips removíveis */}
+      {filters.origin && (
+        <ActionChip
+          variant="remove"
+          label={`✕ Origem: ${filterLabel(filters.origin)}`}
+          onClick={() => onClearField('origin')}
+        />
+      )}
+      {filters.destination && (
+        <ActionChip
+          variant="remove"
+          label={`✕ Destino: ${filterLabel(filters.destination)}`}
+          onClick={() => onClearField('destination')}
+        />
+      )}
+      {filters.cabinClass && (
+        <ActionChip
+          variant="remove"
+          label={`✕ Classe: ${filters.cabinClass}`}
+          onClick={() => onClearField('cabinClass')}
+        />
+      )}
+      {filters.status && (
+        <ActionChip
+          variant="remove"
+          label={`✕ Status: ${statusLabel(filters.status as DealStatus)}`}
+          onClick={() => onClearField('status')}
+        />
+      )}
+
+      {/* Ajustes de limites numéricos */}
+      {filters.maxPrice && (
+        <ActionChip
+          variant="adjust"
+          label={`↑ Preço máximo +50% → ${currency} ${Math.ceil((Number(filters.maxPrice) * 1.5) / 50) * 50}`}
+          onClick={increaseMaxPrice}
+        />
+      )}
+      {filters.minScore && Number(filters.minScore) > 0 && (
+        <ActionChip
+          variant="adjust"
+          label={`↓ Score mínimo −10 → ${Math.max(0, Number(filters.minScore) - 10)}`}
+          onClick={reduceMinScore}
+        />
+      )}
+
+      {/* Limpar tudo */}
+      <ActionChip
+        variant="default"
+        label="✕ Limpar todos"
+        onClick={onClearAll}
+      />
+    </div>
+  )
 }
 
 
@@ -222,6 +345,9 @@ export function DashboardClient({ deals, oneWay = false }: { deals: Deal[]; oneW
   return (
     <section className="space-y-6">
 
+      {/* ── Onboarding hints (só para novos utilizadores) ────────────────────── */}
+      <OnboardingHints />
+
       {/* ── Filter panel ────────────────────────────────────────────────────── */}
       <div className="rounded-lg border border-border bg-card shadow-sm">
         <div className="flex items-center justify-between p-4">
@@ -338,6 +464,15 @@ export function DashboardClient({ deals, oneWay = false }: { deals: Deal[]; oneW
           → Só ida
         </button>
       </div>
+
+      {/* ── Quick actions (visível apenas quando há filtros activos) ───────────── */}
+      <QuickActionsBar
+        filters={filters}
+        onClearField={(field) => set(field, '')}
+        onSetField={(field, value) => set(field, value)}
+        onClearAll={() => setFilters(EMPTY_FILTERS)}
+        currency={currency}
+      />
 
       {/* ── Toolbar: count + sort + price target ─────────────────────────────── */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
